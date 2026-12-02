@@ -1,0 +1,44 @@
+import { openGenomeProjection } from '../../../../../../../genesis/adamantium-session.mjs';
+
+const root = document.getElementById('js-genesis-genome-panel');
+
+function appendText(parent, tag, value) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  parent.appendChild(element);
+  return element;
+}
+
+function renderProjection(element) {
+  const session = openGenomeProjection({
+    projectId: Number(element.dataset.projectId),
+    commitSha: element.dataset.commitSha,
+    graph: JSON.parse(element.dataset.graph),
+  });
+  const { projection } = session;
+  element.replaceChildren();
+  appendText(element, 'h2', 'Genome graph (read-only)');
+  appendText(element, 'p', `${projection.source.graphId} · revision ${projection.source.revision}`);
+  appendText(element, 'p', `${projection.renderNodes.length} nodes · ${projection.renderEdges.length} wires · ${projection.semanticEdges.length} semantic links`);
+  if (projection.renderNodes.length > 200 || projection.renderEdges.length + projection.semanticEdges.length > 1000) {
+    appendText(element, 'p', 'Preview limit reached. Use a smaller region graph.');
+    return;
+  }
+  const nodes = appendText(element, 'ul', '');
+  projection.renderNodes.forEach((node) => {
+    appendText(nodes, 'li', `${node.id} · ${node.kind} · ${node.typeRef || node.graphRef} · ${node.ports.length} ports`);
+  });
+  const edges = appendText(element, 'ul', '');
+  [...projection.renderEdges, ...projection.semanticEdges].forEach((edge) => {
+    appendText(edges, 'li', `${edge.fromNode}.${edge.fromPort} → ${edge.toNode}.${edge.toPort} · ${edge.semantics} · delay ${edge.delayTicks}`);
+  });
+}
+
+if (root) {
+  try {
+    renderProjection(root);
+  } catch {
+    root.replaceChildren();
+    appendText(root, 'p', 'Genome projection rejected. Check the graph schema and typed ports.');
+  }
+}

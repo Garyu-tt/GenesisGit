@@ -1,0 +1,23 @@
+- @force_fluid_layout = true
+- page_title 'Genesis'
+%h1.gl-heading-1 Genesis
+%p Genome workbench and neural runtime
+- if @genome_commit
+  %p
+    Commit:
+    %code= @genome_commit.id
+  - if @genome_graph_unavailable
+    %p Graph preview unavailable: only regular text graphs up to 256 KiB are supported.
+  - elsif @genome_json
+    #js-genesis-genome-panel{ data: { project_id: @project.id, commit_sha: @genome_commit.id, graph: @genome_json } }
+      %p Loading read-only Adamantium graph projection…
+  - else
+    %p No connectome/graph.json exists in this commit.
+- else
+  %p Create a genome commit to begin.
+
+%section.gl-mt-6{ aria: { labelledby: 'genesis-runtime-heading' } }
+  %h2#genesis-runtime-heading.gl-heading-2 Runtime and matches
+  %p{ role: 'status' } Runner not connected. No live match status is available.
+  %p Launch, pause, resume, stop and checkpoint require an authorized runtime service.
+  %p Active neurons, events per second and checkpoint status will appear after a verified runner connection.

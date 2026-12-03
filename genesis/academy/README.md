@@ -46,3 +46,7 @@ Student ID is immutable. A runtime adapter receives a lesson/task, observes perm
 
 Upstream: https://github.com/moodle/moodle
 API: https://moodledev.io/docs/5.1/apis
+
+## Local prototype verification
+
+Run `cd genesis/academy && python -m unittest -v` (Python 3.13: 7/7 local tests passed). The Moodle REST adapter is tested against a mock, not a live Moodle installation. The local SQLite ledger persists exact-text assessment results with per-student partitioning, idempotency, and an optional SHA-256 checkpoint reference. This is not a public API: only a trusted scheduler may call it; authentication, course/brain identity binding, trusted lab evidence collection, actual checkpoint creation and resolution, Moodle grade synchronization, lesson retrieval and LLM integration are not implemented. Do not expose the database or assessment rubric to students. The experimental Moodle PR is https://github.com/Garyu-tt/moodle/pull/1. Its stable deployment port and PHP tests remain pending.

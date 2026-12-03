@@ -1,0 +1,28 @@
+{
+  "id": "genesis.academy",
+  "version": "0.1.0",
+  "status": "prototype",
+  "provider": {
+    "type": "moodle",
+    "repository": "https://github.com/Garyu-tt/moodle",
+    "revision": null,
+    "revision_policy": "pin verified supported release before deployment",
+    "experimental_revision": "d3859447188271686b43b3b574aa86305af09e17"
+  },
+  "deployment": {
+    "mode": "external",
+    "node": "mk-academy"
+  },
+  "bridge": {
+    "protocol_version": 1,
+    "implementation_status": "local-prototype-tested",
+    "entrypoint": "bridge.py"
+  },
+  "capabilities": [
+    "curriculum",
+    "enrollment",
+    "assessment",
+    "llm-literacy",
+    "checkpoint-reference"
+  ]
+}

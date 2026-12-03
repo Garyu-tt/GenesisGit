@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateNeuroprofile} from './neuroprofile.mjs';
+const fixture=()=>({schema:'genesis.neuroprofile/1',dataset:{id:'synthetic-fixture',digest:'sha256:'+'a'.repeat(64),license:'fixture-only'},analysis:{method:'synthetic test; bounds illustrative',digest:'sha256:'+'b'.repeat(64)},modality:'mea',preparation:'synthetic fixture',samplingHz:1000,observations:[{kind:'spike_rate',unit:'Hz',region:'fixture',n:10,estimate:8,lower:5,upper:12}]});
+test('valid profile copies observations without aliasing',()=>{const p=fixture(),v=validateNeuroprofile(p);assert.deepEqual(p,v);v.observations[0].estimate=7;assert.equal(p.observations[0].estimate,8);});
+test('missing source digest rejected',()=>{const p=fixture();p.dataset.digest='unknown';assert.throws(()=>validateNeuroprofile(p),/provenance/);});
+test('missing method provenance rejected',()=>{const p=fixture();p.analysis.method='';assert.throws(()=>validateNeuroprofile(p),/provenance/);});
+test('units and invalid sample counts rejected',()=>{const p=fixture();p.observations[0].unit='ms';assert.throws(()=>validateNeuroprofile(p),/observation/);p.observations[0].unit='Hz';p.observations[0].n=0;assert.throws(()=>validateNeuroprofile(p),/observation/);});
+test('non-finite and inverted bounds rejected',()=>{const p=fixture();p.observations[0].estimate=Infinity;assert.throws(()=>validateNeuroprofile(p),/observation/);p.observations[0].estimate=20;assert.throws(()=>validateNeuroprofile(p),/observation/);});
+test('EEG cannot be relabeled as single-unit spike measurement',()=>{const p=fixture();p.modality='eeg';assert.throws(()=>validateNeuroprofile(p),/modality/);});
+test('Nyquist bound and raw payload rejected',()=>{const p=fixture();Object.assign(p.observations[0],{kind:'oscillation_frequency',estimate:550,lower:500,upper:600});assert.throws(()=>validateNeuroprofile(p),/Nyquist/);p.observations[0].upper=500;p.observations[0].estimate=500;assert.doesNotThrow(()=>validateNeuroprofile(p));p.raw=[1,2];assert.throws(()=>validateNeuroprofile(p),/profile/);});

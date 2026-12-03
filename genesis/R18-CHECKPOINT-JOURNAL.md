@@ -1,0 +1,7 @@
+# R18: Linux checkpoint journal
+
+A trusted private local directory stores immutable tick-addressed payloads. SHA-256, byte length, runtime identity and tick are checked before accepting a restore. Publication uses a data-first, manifest-last sequence with file and directory fsync. Recovery skips uncommitted payloads and corrupt published checkpoints. A nonblocking Linux flock serializes journal operations, not the lifetime of the runtime. An external supervisor must own the single runtime instance, pause at a tick boundary for save, and pass a fresh restore callback. The default 16 MiB limit is an experimental bound. This is not a security boundary against an attacker with write access to the private directory.
+
+R17 integration: construct CheckpointJournal(directory, brain.identity); call commit(brain.tick, brain.save_full); restore callback must construct Plastic(), call load_full(path), and return the instance. Retain the rejected marker list and use a new journal directory when resuming from an older checkpoint after corruption; never overwrite existing history or silently skip tick numbers. No automatic pruning or network replication is provided.
+
+Nine local Python unittest cases passed using small synthetic JSON payloads; the .npz extension denotes the expected runtime payload convention, not a test of NumPy deserialization. Real R17 integration, long-duration paced stability, physical power loss and backup replication are not verified by these tests. Windows was not modified. No service is enabled by this change.

@@ -28,6 +28,7 @@ constraints(Projects::ProjectUrlConstraint.new) do
       # Begin of the /-/ scope.
       # Use this scope for all new project routes.
       scope '-' do
+        get 'genome', to: 'genomes#show', as: :genome, format: false
         post :preview_markdown
 
         get 'archive/*id', format: true, constraints: { format: Gitlab::PathRegex.archive_formats_regex, id: /.+?/ }, to: 'repositories#archive', as: 'archive'

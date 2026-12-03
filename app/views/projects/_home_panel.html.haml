@@ -14,5 +14,7 @@
         = render 'shared/projects/badges', project: @project
 
     #js-home-panel{ data: home_panel_data_attributes }
+    - if can?(current_user, :read_code, @project)
+      = link_to 'Genesis: Genome & Runtime', namespace_project_genome_path(namespace_id: @project.namespace, project_id: @project), class: 'gl-link'
 
   = render_if_exists "projects/home_mirror"

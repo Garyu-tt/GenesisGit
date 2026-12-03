@@ -1,0 +1,26 @@
+{
+  "id": "genesis.academy",
+  "version": "0.1.0",
+  "status": "design",
+  "provider": {
+    "type": "moodle",
+    "repository": "https://github.com/Garyu-tt/moodle",
+    "revision": null,
+    "revision_policy": "pin verified supported release before deployment"
+  },
+  "deployment": {
+    "mode": "external",
+    "node": "mk-academy"
+  },
+  "bridge": {
+    "protocol_version": 1,
+    "implementation_status": "pending"
+  },
+  "capabilities": [
+    "curriculum",
+    "enrollment",
+    "assessment",
+    "llm-literacy",
+    "checkpoint-reference"
+  ]
+}

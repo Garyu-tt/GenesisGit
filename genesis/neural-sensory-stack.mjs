@@ -13,6 +13,7 @@ export function openNeuralSensoryStack({
   if(typeof deliver!=='function'||typeof onFault!=='function')throw TypeError('providers required');
   const input=createNeuralInput({leaseId,participant,mapping,maxRateHz,maxGapMs});
   const timeline=createNeuralTimeline({leaseId,participant,streams,maxBufferedEvents});
+  const activeStreams=[...streams];
   const stack=openSensoryStack({
     gateway,bodyActor,leaseId,vision,hearing,onFault,
     deliver(envelope){
@@ -23,7 +24,7 @@ export function openNeuralSensoryStack({
   });
   return {
     accept(packet,payload){
-      if(!streams.includes(packet?.kind))throw TypeError('inactive sensory stream');
+      if(!activeStreams.includes(packet?.kind))throw TypeError('inactive sensory stream');
       return stack.accept(packet,payload);
     },
     status(){return {ingress:stack.status(),input:input.status(),timeline:timeline.status()};}

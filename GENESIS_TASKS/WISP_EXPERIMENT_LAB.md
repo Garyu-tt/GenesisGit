@@ -34,3 +34,19 @@ GenesisGit (GitLab fork) is a genome repository and simulation control environme
 5. Document demo and limitations. No untested performance claims.
 
 Order: inventory + ADR + small PoC, then UI/runtime isolation, then Experiment Lab. Names of APIs and storage approach are proposals, to be verified against actual source. No changes to legacy upstream beyond required integration.
+
+## Architecture transition — eventual Mojum integration (owner requirement)
+This is a target architecture change, not a standalone GenesisGit visualization feature. GenesisGit is the initial validation environment; reusable components must subsequently integrate into Mojum 2.0.
+- [ ] Inspect Mojum 2.0 Core, GENESIS plugin and Universal Graph IR contracts; record gaps and migration prerequisites in a cross-project ADR. Do not assume proposed interfaces already exist.
+- [ ] Keep WISP procedural engine, graph patching, snapshot/branch orchestration and comparison behind versioned reusable interfaces. GenesisGit/GitLab UI and repository transport are adapters, not dependencies of the simulation or WISP core.
+- [ ] Separate canonical genome/graph, geometry rules, runtime state/checkpoints and visualization cache. GENESIS owns simulation state; WISP materializes the spatial representation. Explicit transactional mutation and snapshot contracts, stable IDs and versioned manifests.
+- [ ] Test portable Mojum plugins/adapters and round-trip of graph + state + experiment manifests; reuse existing contracts rather than duplicate runtimes or editors.
+- [ ] Stage: GenesisGit PoC, approved shared contracts and measured ADR, Mojum v2 plugin integration after migration prerequisites, parity and rollback. Respect current Mojum migration freeze; do not modify legacy or merge new features prematurely.
+
+## Genome storage and deduplicated brain instances (owner requirement)
+- [ ] Investigate content-addressed immutable chunk storage, persistent graph structures, copy-on-write checkpoints, compressed delta chains and bounded compaction. Git tracks manifests and graph/rule revisions; bulk data resides in a separate object store. Do not store massive opaque checkpoints as ordinary Git blobs.
+- [ ] Share only identical immutable graph/state chunks across instances. Each individual instance owns its writable state, learned changes, PRNG state, pending events, simulation clock and memory. No shared mutable experience.
+- [ ] Generate reproducible geometry lazily from versioned rules and seeds; discard cache safely. Procedurally regenerate computational topology only when exact equivalence to the canonical graph is demonstrated; preserve measured or non-reconstructible data losslessly.
+- [ ] Store baseline hash, chunk manifest, encoding/version, delta ancestry and integrity checks. Atomic snapshot/restore, GC respecting all live refs, corruption detection and recovery, bounded delta replay.
+- [ ] Compare full-copy vs dedup vs delta storage for 1, 10, 100 synthetic instances with varying divergence. Report physical bytes, logical bytes, metadata overhead, restore latency, CPU/RAM, incremental checkpoint cost and compaction. Measure independent active-state memory separately. No assumed constant storage savings for independently learning brains.
+- [ ] Acceptance: independent restore and deterministic replay under the declared runtime guarantees; original instance unchanged by fork mutations; no lost learned data after compaction/GC; reproducible measured savings for related instances; portable manifest/adapter contracts for future Mojum integration.

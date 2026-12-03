@@ -1,0 +1,68 @@
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from checkpoint_journal import CheckpointJournal
+
+IDENTITY = 'a' * 64
+
+def restore(p):
+    return SimpleNamespace(**json.loads(p.read_text()))
+
+def save(tick):
+    return lambda p: p.write_text(json.dumps(dict(tick=tick, identity=IDENTITY)))
+
+class Tests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.j = CheckpointJournal(self.tmp.name, IDENTITY)
+
+    def test_latest(self):
+        self.j.commit(10, save(10)); self.j.commit(20, save(20))
+        r, rejected = self.j.recover(restore)
+        self.assertEqual((r.tick, rejected), (20, []))
+
+    def test_corrupt_fallback(self):
+        self.j.commit(10, save(10)); p = self.j.commit(20, save(20))
+        p.write_bytes(b'corrupt')
+        r, rejected = self.j.recover(restore)
+        self.assertEqual(r.tick, 10); self.assertEqual(len(rejected), 1)
+
+    def test_uncommitted_payload_ignored(self):
+        self.j.commit(10, save(10))
+        save(20)(Path(self.tmp.name) / 'tick-0000000000000020.npz')
+        self.assertEqual(self.j.recover(restore)[0].tick, 10)
+
+    def test_stale_commit(self):
+        self.j.commit(10, save(10))
+        with self.assertRaises(ValueError): self.j.commit(9, save(9))
+        with self.assertRaises(ValueError): self.j.commit(10, save(10))
+
+    def test_wrong_identity(self):
+        self.j.commit(10, save(10))
+        with self.assertRaises(RuntimeError):
+            CheckpointJournal(self.tmp.name, 'b' * 64).recover(restore)
+
+    def test_runtime_mismatch(self):
+        self.j.commit(10, save(10)); self.j.commit(20, save(21))
+        self.assertEqual(self.j.recover(restore)[0].tick, 10)
+
+    def test_writer_lock(self):
+        with self.j.lock():
+            with self.assertRaises(BlockingIOError): self.j.commit(10, save(10))
+
+    def test_failed_save(self):
+        self.j.commit(10, save(10))
+        def fail(p):
+            p.write_bytes(b'partial'); raise OSError('disk failure')
+        with self.assertRaises(OSError): self.j.commit(20, fail)
+        self.assertEqual(self.j.recover(restore)[0].tick, 10)
+
+    def test_size_cap(self):
+        j = CheckpointJournal(self.tmp.name, IDENTITY, max_bytes=8)
+        with self.assertRaises(ValueError): j.commit(10, save(10))
+        self.assertEqual(j.entries(), [])
+
+if __name__ == '__main__': unittest.main()

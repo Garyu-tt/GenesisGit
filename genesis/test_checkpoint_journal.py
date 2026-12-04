@@ -1,3 +1,4 @@
+from hashlib import sha256
 import json
 from pathlib import Path
 import tempfile
@@ -23,6 +24,29 @@ class Tests(unittest.TestCase):
         self.j.commit(10, save(10)); self.j.commit(20, save(20))
         r, rejected = self.j.recover(restore)
         self.assertEqual((r.tick, rejected), (20, []))
+
+    def test_cloned_snapshot_has_independent_history(self):
+        def state(tick, value):
+            return lambda path: path.write_text(json.dumps(dict(
+                tick=tick, identity=IDENTITY, value=value)), encoding='utf-8')
+
+        root = Path(self.tmp.name)
+        origin = CheckpointJournal(root / 'origin', IDENTITY)
+        clone = CheckpointJournal(root / 'clone', IDENTITY)
+        snapshot = origin.commit(10, state(10, 'original'))
+        image = snapshot.read_bytes()
+        digest = sha256(image).hexdigest()
+        fork = clone.commit(10, lambda path: path.write_bytes(image))
+        self.assertEqual(sha256(fork.read_bytes()).hexdigest(), digest)
+        clone.commit(20, state(20, 'modified clone'))
+        checked_origin, origin_rejected = origin.recover(restore)
+        checked_clone, clone_rejected = clone.recover(restore)
+        self.assertEqual((checked_origin.tick, checked_origin.value, origin_rejected),
+                         (10, 'original', []))
+        self.assertEqual((checked_clone.tick, checked_clone.value, clone_rejected),
+                         (20, 'modified clone', []))
+        self.assertEqual(sha256(snapshot.read_bytes()).hexdigest(), digest)
+        self.assertEqual(sha256(fork.read_bytes()).hexdigest(), digest)
 
     def test_corrupt_fallback(self):
         self.j.commit(10, save(10)); p = self.j.commit(20, save(20))

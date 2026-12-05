@@ -9,3 +9,5 @@ Run this only on an already authorized disposable GitLab development instance bu
 5. After an authorized restart of the disposable instance, reopen both versions as the developer and verify the same results. Keep the offline checkpoint tests separate: Git commit persistence does not prove a brain runtime checkpoint works.
 
 This area is a read-only graph preview. A pass does not prove an editor, runtime connection, branding, real snapshot storage, or deployment to a live host.
+
+Optional browser-only rehearsal: run `python3 genesis/genome_chromium_smoke.py <path-to-chromium>` with an installed Chromium-compatible browser. It serves only the synthetic fixture and tracked JS modules on loopback, uses a fresh profile for each case, and does not verify Rails, authorization, or deployment.

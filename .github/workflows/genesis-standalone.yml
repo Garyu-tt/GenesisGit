@@ -6,6 +6,7 @@ on:
       - 'qa/genesis-checkpoint-*'
     paths:
       - 'genesis/**'
+      - 'app/assets/javascripts/pages/projects/genomes/show/**'
       - '.github/workflows/genesis-standalone.yml'
   workflow_dispatch:
 permissions:
@@ -21,6 +22,7 @@ jobs:
           ref: ${{ github.sha }}
           sparse-checkout: |
             genesis
+            app/assets/javascripts/pages/projects/genomes/show
           sparse-checkout-cone-mode: true
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -52,6 +54,7 @@ jobs:
           ref: ${{ github.sha }}
           sparse-checkout: |
             genesis
+            app/assets/javascripts/pages/projects/genomes/show
           sparse-checkout-cone-mode: true
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -67,7 +70,7 @@ jobs:
           $output = Join-Path $env:RUNNER_TEMP ('genesis-crlf-' + [guid]::NewGuid().ToString('N'))
           New-Item -ItemType Directory -Path $output | Out-Null
           $prefix = $output.Replace('\', '/') + '/'
-          git ls-files -z -- genesis | git -c core.autocrlf=true checkout-index --stdin -z --prefix=$prefix
+          git ls-files -z -- genesis app/assets/javascripts/pages/projects/genomes/show | git -c core.autocrlf=true checkout-index --stdin -z --prefix=$prefix
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Set-Location (Join-Path $output 'genesis')
           if (-not (Test-Path -LiteralPath 'adamantium-session.test.mjs')) { throw 'Missing vendor identity check' }

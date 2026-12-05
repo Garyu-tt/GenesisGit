@@ -1,0 +1,51 @@
+{
+  "schema": "mechanicus.universal-graph/1",
+  "schemaVersion": 1,
+  "id": "genesis-p0-smoke",
+  "domain": "genesis",
+  "revision": 1,
+  "interfacePorts": [],
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "sensor",
+      "typeRef": "genesis.region@1",
+      "graphRef": "",
+      "graphRefRevision": 0,
+      "ports": [
+        {
+          "id": "out",
+          "direction": "output",
+          "semantics": "signal",
+          "dataType": "genesis.spike@1"
+        }
+      ]
+    },
+    {
+      "id": "memory",
+      "kind": "brain-region",
+      "typeRef": "genesis.region@1",
+      "graphRef": "",
+      "graphRefRevision": 0,
+      "ports": [
+        {
+          "id": "in",
+          "direction": "input",
+          "semantics": "signal",
+          "dataType": "genesis.spike@1"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "forward",
+      "fromNode": "input",
+      "fromPort": "out",
+      "toNode": "memory",
+      "toPort": "in",
+      "semantics": "signal",
+      "delayTicks": 0
+    }
+  ]
+}

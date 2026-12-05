@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feat/genesis-adamantium-editor-r01
+      - 'qa/genesis-checkpoint-*'
     paths:
       - 'genesis/**'
       - '.github/workflows/genesis-standalone.yml'
@@ -38,3 +39,6 @@ jobs:
           test -f sensory-stack.test.mjs
           for f in ./*.mjs; do node --check "$f"; done
           node --test ./*.test.mjs
+      - name: Verify Linux checkpoint journal
+        working-directory: genesis
+        run: python3 -m unittest -v test_checkpoint_journal

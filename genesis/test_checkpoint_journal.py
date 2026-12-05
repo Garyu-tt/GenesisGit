@@ -82,6 +82,22 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'payload mismatch'):
             self.j.inspect_tick(10)
 
+    def test_history_returns_verified_entries_and_explicit_rejections(self):
+        self.assertEqual(self.j.inspect_history(), ([], []))
+        self.j.commit(10, save(10))
+        corrupt = self.j.commit(20, save(20))
+        self.j.commit(30, save(30))
+        save(40)(Path(self.tmp.name) / 'tick-0000000000000040.npz')
+        corrupt.write_bytes(b'corrupt')
+        self.assertEqual(self.j.inspect_history(2),
+                         ([self.j.inspect_tick(30)], [{'tick': 20, 'reason': 'ValueError'}]))
+        self.assertEqual(self.j.inspect_history(3),
+                         ([self.j.inspect_tick(30), self.j.inspect_tick(10)],
+                          [{'tick': 20, 'reason': 'ValueError'}]))
+        for limit in (True, 0, 33, '2'):
+            with self.subTest(limit=limit), self.assertRaisesRegex(ValueError, 'history limit'):
+                self.j.inspect_history(limit)
+
     def test_corrupt_fallback(self):
         self.j.commit(10, save(10)); p = self.j.commit(20, save(20))
         p.write_bytes(b'corrupt')

@@ -110,6 +110,24 @@ class CheckpointJournal:
         with self.lock():
             return self._verify_marker(marker, tick)
 
+    def inspect_history(self, limit=10):
+        """Check up to limit newest published markers, newest first.
+
+        Verification failures are returned separately; unpublished payloads
+        are not history, and this does not deserialize runtime state.
+        """
+        if type(limit) is not int or not 1 <= limit <= 32:
+            raise ValueError('invalid history limit')
+        verified, rejected = [], []
+        with self.lock():
+            for marker in self.entries()[:limit]:
+                tick = int(marker.stem[5:])
+                try:
+                    verified.append(self._verify_marker(marker, tick))
+                except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                    rejected.append({'tick': tick, 'reason': type(exc).__name__})
+        return verified, rejected
+
     def recover_tick(self, tick, restore):
         """Restore one verified published tick, with no fallback."""
         marker = self._marker_for_tick(tick)

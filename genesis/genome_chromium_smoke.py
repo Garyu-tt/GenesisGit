@@ -61,10 +61,12 @@ def rehearse(browser, scratch):
          ('500 wires', '500 semantic links', '<li>input.relationship', *labels)),
         ('over-link-limit', {**graph, 'nodes': mixed_nodes, 'edges': mixed_edges},
          ('500 wires', '501 semantic links', 'Preview limit reached. Use a smaller region graph.')),
+        ('empty', {**graph, 'nodes': [], 'edges': []},
+         ('Genome graph (read-only)', 'revision 1', 'This genome revision has no nodes or links.')),
         ('invalid', invalid, ('Genome projection rejected.',)),
     ]
     expected_items = {'at-node-limit': 201, 'at-link-limit': 1002}
-    summaries_only = {'over-node-limit', 'over-link-limit'}
+    summaries_only = {'over-node-limit', 'over-link-limit', 'empty'}
     for name, value, _ in cases:
         (public / f'{name}.html').write_text(
             HTML.format(sha='a'*40, graph=escape(json.dumps(value), quote=True), entry=ENTRY),

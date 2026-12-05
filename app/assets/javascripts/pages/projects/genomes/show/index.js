@@ -24,6 +24,10 @@ function renderProjection(element) {
     appendText(element, 'p', 'Preview limit reached. Use a smaller region graph.');
     return;
   }
+  if (projection.renderNodes.length === 0) {
+    appendText(element, 'p', 'This genome revision has no nodes or links.');
+    return;
+  }
   const nodes = appendText(element, 'ul', '');
   nodes.setAttribute('aria-label', 'Genome nodes');
   projection.renderNodes.forEach((node) => {

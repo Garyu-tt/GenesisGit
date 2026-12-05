@@ -109,6 +109,33 @@ CheckpointJournal(Path(sys.argv[1]), sys.argv[2]).commit(12, save)
             self.j.fork_tick(20, destination)
         self.assertFalse(destination.exists())
 
+    def test_fork_cli_refuses_to_replace_an_existing_journal(self):
+        import subprocess
+        import sys
+
+        cli = Path(__file__).with_name('checkpoint_fork.py')
+        root = Path(self.tmp.name)
+        source = CheckpointJournal(root / 'source', IDENTITY)
+        target = CheckpointJournal(root / 'target', IDENTITY)
+        source.commit(10, save(10))
+        target.commit(20, save(20))
+        target.commit(30, save(30))
+        source_before = source.inspect_history()
+        target_before = target.inspect_history()
+        published = {p.name: p.read_bytes() for p in target.root.iterdir() if p.is_file()}
+
+        result = subprocess.run(
+            [sys.executable, '-B', str(cli), str(source.root), IDENTITY, '10',
+             str(target.root)], check=False, capture_output=True, text=True, timeout=10)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, '')
+        self.assertEqual(result.stderr.strip(), 'Checkpoint fork failed: FileExistsError')
+        self.assertEqual(source.inspect_history(), source_before)
+        self.assertEqual(target.inspect_history(), target_before)
+        self.assertEqual({p.name: p.read_bytes() for p in target.root.iterdir() if p.is_file()},
+                         published)
+
     def test_fork_cli_copies_only_the_requested_tick(self):
         import subprocess
         import sys

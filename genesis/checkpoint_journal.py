@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import tempfile
 
 
@@ -127,6 +128,25 @@ class CheckpointJournal:
                 except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
                     rejected.append({'tick': tick, 'reason': type(exc).__name__})
         return verified, rejected
+
+    def fork_tick(self, tick, directory):
+        """Copy one verified tick into a newly created independent local journal."""
+        marker = self._marker_for_tick(tick)
+        directory = Path(directory).resolve()
+        if directory.is_relative_to(self.root.resolve()):
+            raise ValueError('fork destination must be outside the source journal')
+        with self.lock():
+            record = self._verify_marker(marker, tick)
+            directory.mkdir(mode=0o700, exist_ok=False)
+            fork = CheckpointJournal(directory, self.identity, max_bytes=self.max_bytes)
+
+            def save(path):
+                shutil.copyfile(marker.with_suffix('.npz'), path)
+                if self.digest(path) != (record['sha256'], record['size']):
+                    raise ValueError('fork payload mismatch')
+
+            fork.commit(tick, save)
+        return fork
 
     def recover_tick(self, tick, restore):
         """Restore one verified published tick, with no fallback."""

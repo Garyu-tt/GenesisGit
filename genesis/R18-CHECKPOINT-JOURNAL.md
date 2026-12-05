@@ -11,3 +11,7 @@ For explicit historical restore, use recover_tick(tick, restore). It checks the 
 ### Inspect offline from the shell
 
 Run `python3 genesis/checkpoint_inspect.py <directory> <expected-identity> list --limit 10` to list verified metadata and rejected ticks; use `show <tick>` in place of `list --limit 10` to verify one exact tick. The directory must already exist and be trusted. The command uses the journal lock (it may create an empty lock file) and reads payload bytes for checksums; it does not run or deserialize them. Exit 1 means verification failed or the list contains rejected ticks, whose metadata is returned alongside verified entries; exit 2 means invalid CLI syntax. This is not a hosted API or a recovery command.
+
+### Fork a verified checkpoint locally
+
+For an explicitly chosen tick, `origin.fork_tick(tick, new_directory)` copies only that checkpoint and returns an independent journal with the same runtime identity and size cap. It verifies the source first and checks the copied bytes again before publication. The destination must be outside the source journal and must not already exist; its parent must exist and, like the source, be trusted and private. A failure after creating the destination can leave an empty uncommitted journal directory; do not reuse it for a retry. Forking does not load the runtime, provision infrastructure, copy credentials, or implicitly fork other history.

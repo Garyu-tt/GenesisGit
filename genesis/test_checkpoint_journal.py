@@ -350,6 +350,39 @@ CheckpointJournal(root, identity).commit(20, save, retry_unpublished=sys.argv[3]
             with self.subTest(limit=limit), self.assertRaisesRegex(ValueError, 'history limit'):
                 self.j.inspect_history(limit)
 
+    def test_compare_cli_reports_identical_and_divergent_verified_snapshots(self):
+        import subprocess
+        import sys
+
+        root = Path(self.tmp.name)
+        source = CheckpointJournal(root / 'source', IDENTITY)
+        source.commit(10, save(10))
+        clone = source.fork_tick(10, root / 'clone')
+        source.commit(20, lambda path: path.write_bytes(b'source branch'))
+        changed = clone.commit(20, lambda path: path.write_bytes(b'cloned branch'))
+        script = Path(__file__).with_name('checkpoint_inspect.py')
+
+        def compare(tick):
+            return subprocess.run(
+                [sys.executable, '-B', str(script), str(source.root), IDENTITY,
+                 'compare', str(tick), str(clone.root)],
+                capture_output=True, text=True, timeout=10,
+            )
+
+        for tick, expected in ((10, True), (20, False)):
+            result = compare(tick)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), {
+                'left': source.inspect_tick(tick), 'right': clone.inspect_tick(tick),
+                'same_payload': expected,
+            })
+        changed.write_bytes(b'corrupt')
+        for tick in (20, 30):
+            result = compare(tick)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, '')
+
+
     def test_manifest_size_must_be_an_integer_even_when_numerically_equal(self):
         self.j.commit(10, save(10))
         latest = self.j.commit(20, lambda path: path.write_bytes(b'x'))

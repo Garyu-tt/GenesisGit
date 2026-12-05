@@ -17,6 +17,9 @@ def main(argv=None):
                          metavar='1..32')
     show = commands.add_parser('show', help='verify one exact published tick')
     show.add_argument('tick', type=int)
+    compare = commands.add_parser('compare', help='compare one verified tick in two journals')
+    compare.add_argument('tick', type=int)
+    compare.add_argument('other_directory', type=Path, help='existing second private journal')
     args = parser.parse_args(argv)
 
     try:
@@ -25,6 +28,15 @@ def main(argv=None):
         journal = CheckpointJournal(args.directory, args.identity)
         if args.command == 'show':
             result = {'checkpoint': journal.inspect_tick(args.tick)}
+            status = 0
+        elif args.command == 'compare':
+            if not args.other_directory.is_dir():
+                raise FileNotFoundError()
+            left = journal.inspect_tick(args.tick)
+            other = CheckpointJournal(args.other_directory, args.identity)
+            right = other.inspect_tick(args.tick)
+            result = {'left': left, 'right': right,
+                      'same_payload': (left['sha256'], left['size']) == (right['sha256'], right['size'])}
             status = 0
         else:
             verified, rejected = journal.inspect_history(args.limit)

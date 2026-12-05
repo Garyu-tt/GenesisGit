@@ -109,6 +109,42 @@ CheckpointJournal(Path(sys.argv[1]), sys.argv[2]).commit(12, save)
             self.j.fork_tick(20, destination)
         self.assertFalse(destination.exists())
 
+    def test_fork_cli_copies_only_the_requested_tick(self):
+        import subprocess
+        import sys
+
+        cli = Path(__file__).with_name('checkpoint_fork.py')
+        root = Path(self.tmp.name)
+        source, destination = root / 'source', root / 'destination'
+        journal = CheckpointJournal(source, IDENTITY)
+        journal.commit(10, save(10))
+        journal.commit(20, save(20))
+        metadata = journal.inspect_tick(10)
+
+        def run(directory, tick):
+            return subprocess.run(
+                [sys.executable, '-B', str(cli), str(directory), IDENTITY, str(tick),
+                 str(destination)], check=False, capture_output=True, text=True, timeout=10)
+
+        for directory, tick in [(root / 'missing', 10), (source, 30)]:
+            refusal = run(directory, tick)
+            self.assertEqual(refusal.returncode, 1)
+            self.assertEqual(refusal.stdout, '')
+            self.assertTrue(refusal.stderr.startswith('Checkpoint fork failed: '))
+            self.assertNotIn(str(root), refusal.stderr)
+            self.assertFalse(directory == root / 'missing' and directory.exists())
+            self.assertFalse(destination.exists())
+
+        result = run(source, 10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {'checkpoint': metadata})
+        reopened = CheckpointJournal(destination, IDENTITY)
+        self.assertEqual(reopened.inspect_history(), ([metadata], []))
+        self.assertEqual(run(source, 20).returncode, 1)
+        self.assertEqual(reopened.inspect_history(), ([metadata], []))
+        self.assertEqual([m['tick'] for m in journal.inspect_history()[0]], [20, 10])
+
+
     def test_latest(self):
         self.j.commit(10, save(10)); self.j.commit(20, save(20))
         r, rejected = self.j.recover(restore)

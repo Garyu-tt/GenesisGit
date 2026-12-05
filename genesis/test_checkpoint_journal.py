@@ -78,6 +78,37 @@ CheckpointJournal(Path(sys.argv[1]), sys.argv[2]).commit(12, save)
             self.assertTrue(wanted.stderr.startswith('Checkpoint inspection failed: '))
             self.assertNotIn(self.tmp.name, wanted.stderr)
 
+    def test_fork_tick_copies_exact_history_into_a_new_journal(self):
+        root = Path(self.tmp.name)
+        self.j = CheckpointJournal(root / 'source', IDENTITY)
+        first = self.j.commit(10, save(10))
+        self.j.commit(20, save(20))
+        metadata = self.j.inspect_tick(10)
+        fork = self.j.fork_tick(10, root / 'copy')
+        self.assertEqual(fork.inspect_history(), ([metadata], []))
+        self.assertNotEqual(first.stat().st_ino, (fork.root / first.name).stat().st_ino)
+        fork.commit(30, save(30))
+        self.assertEqual([r['tick'] for r in self.j.inspect_history()[0]], [20, 10])
+        self.assertEqual([r['tick'] for r in fork.inspect_history()[0]], [30, 10])
+        self.assertEqual(self.j.inspect_tick(10), metadata)
+        with self.assertRaisesRegex(ValueError, 'outside the source journal'):
+            self.j.fork_tick(10, self.j.root / 'nested')
+        self.assertFalse((self.j.root / 'nested').exists())
+        with self.assertRaises(FileExistsError):
+            self.j.fork_tick(20, fork.root)
+        self.assertEqual(fork.inspect_tick(10), metadata)
+
+    def test_fork_tick_does_not_create_a_destination_on_source_failure(self):
+        self.j = CheckpointJournal(Path(self.tmp.name) / 'source', IDENTITY)
+        damaged = self.j.commit(10, save(10))
+        damaged.write_bytes(b'damaged')
+        destination = Path(self.tmp.name) / 'new-journal'
+        with self.assertRaisesRegex(ValueError, 'payload mismatch'):
+            self.j.fork_tick(10, destination)
+        with self.assertRaises(FileNotFoundError):
+            self.j.fork_tick(20, destination)
+        self.assertFalse(destination.exists())
+
     def test_latest(self):
         self.j.commit(10, save(10)); self.j.commit(20, save(20))
         r, rejected = self.j.recover(restore)

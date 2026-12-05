@@ -65,6 +65,14 @@ test('Genome page replaces loading with a generic refusal for an invalid graph',
   ]);
 });
 
+test('Genome page distinguishes a valid empty revision from a rejection', async (t) => {
+  const root = panel(JSON.stringify({ ...fixture, nodes: [], edges: [] }));
+  await runEntry(t, root);
+  assert.deepEqual(root.children.map(({ tagName }) => tagName), ['h2', 'p', 'p', 'p']);
+  assert.match(root.children[1].textContent, /revision 1/);
+  assert.equal(root.children[3].textContent, 'This genome revision has no nodes or links.');
+});
+
 test('Genome page is inert when its root is absent', async (t) => {
   await runEntry(t, null);
 });

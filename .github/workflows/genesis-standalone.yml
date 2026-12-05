@@ -43,7 +43,7 @@ jobs:
           node --test ./*.test.mjs
       - name: Verify Linux checkpoint journal
         working-directory: genesis
-        run: python3 -B -m unittest -v test_checkpoint_journal test_p0_join_receipts
+        run: python3 -B -m unittest -v test_checkpoint_journal test_p0_join_receipts test_p0_make_genome_fixture
   standalone-windows:
     runs-on: windows-latest
     timeout-minutes: 10
@@ -81,6 +81,6 @@ jobs:
           $tests = @(Get-ChildItem -Filter '*.test.mjs' -File | Select-Object -ExpandProperty FullName)
           node --test @tests
           exit $LASTEXITCODE
-      - name: Verify offline receipt consistency on Windows
+      - name: Verify offline receipts and Genome fixture on Windows
         working-directory: genesis
-        run: python -B -m unittest -v test_p0_join_receipts
+        run: python -B -m unittest -v test_p0_join_receipts test_p0_make_genome_fixture

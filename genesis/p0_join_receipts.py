@@ -38,6 +38,11 @@ def combine(receipts):
         source = {key: receipt.get(key) for key in ("platform", "python")}
         if not all(isinstance(value, str) and value.strip() for value in source.values()):
             raise ValueError("receipt is missing platform or Python version")
+        if "browser_fixture" in receipt:
+            fixture = receipt["browser_fixture"]
+            if fixture not in ("json", "git") or results["browser_rehearsal"] == "not_run":
+                raise ValueError("invalid browser fixture evidence")
+            source["browser_fixture"] = fixture
         sources.append(source)
     return {"candidate_sha": candidate, "gates": gates, "sources": sources}
 

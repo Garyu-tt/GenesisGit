@@ -50,6 +50,22 @@ class ReceiptTests(unittest.TestCase):
             actual["gates"],
         )
 
+    def test_preserves_browser_fixture_per_source_and_accepts_legacy(self):
+        a = dict(receipt(browser="pass"), browser_fixture="git")
+        b = dict(receipt(browser="pass"), browser_fixture="json")
+        c = receipt(journal="pass", platform="linux")
+        proc = self.command(a, b, c)
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        self.assertEqual(["git", "json", None], [
+            source.get("browser_fixture") for source in json.loads(proc.stdout)["sources"]
+        ])
+
+    def test_rejects_fixture_without_result_or_with_unknown_mode(self):
+        for item in (dict(receipt(), browser_fixture="git"),
+                     dict(receipt(browser="pass"), browser_fixture="unknown")):
+            with self.assertRaisesRegex(ValueError, "invalid browser fixture evidence"):
+                combine([item])
+
     def test_failed_and_incomplete_do_not_return_success(self):
         for status in ("fail", "not_run"):
             with self.subTest(status=status):

@@ -42,3 +42,39 @@ jobs:
       - name: Verify Linux checkpoint journal
         working-directory: genesis
         run: python3 -m unittest -v test_checkpoint_journal
+  standalone-windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          sparse-checkout: |
+            genesis
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Run all standalone JS contracts from a Windows CRLF checkout
+        shell: pwsh
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:EXPECTED_SHA) { throw 'Unexpected commit' }
+          if ((node --version) -ne 'v22.16.0') { throw 'Unexpected Node version' }
+          $output = Join-Path $env:RUNNER_TEMP ('genesis-crlf-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $output | Out-Null
+          $prefix = $output.Replace('\', '/') + '/'
+          git ls-files -z -- genesis | git -c core.autocrlf=true checkout-index --stdin -z --prefix=$prefix
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Location (Join-Path $output 'genesis')
+          if (-not (Test-Path -LiteralPath 'adamantium-session.test.mjs')) { throw 'Missing vendor identity check' }
+          foreach ($file in (Get-ChildItem -Filter '*.mjs' -File)) {
+            node --check $file.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $tests = @(Get-ChildItem -Filter '*.test.mjs' -File | Select-Object -ExpandProperty FullName)
+          node --test @tests
+          exit $LASTEXITCODE

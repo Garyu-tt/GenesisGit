@@ -37,6 +37,17 @@ def rehearse(browser, scratch):
     limit_nodes = graph['nodes'] + [
         {**graph['nodes'][0], 'id': f'limit-{i}'} for i in range(2, 201)
     ]
+    mixed_nodes = [
+        {**node, 'ports': [*node['ports'], {**node['ports'][0],
+         'id': 'relationship', 'semantics': 'dependency'}]} for node in graph['nodes']
+    ]
+    wire = graph['edges'][0]
+    mixed_edges = [
+        {**wire, 'id': f'wire-{i}'} for i in range(500)
+    ] + [
+        {**wire, 'id': f'overlay-{i}', 'fromPort': 'relationship',
+         'toPort': 'relationship', 'semantics': 'dependency'} for i in range(501)
+    ]
     labels = ('aria-label="Genome nodes"', 'aria-label="Genome links"')
     cases = [
         ('first', graph, ('Genome graph (read-only)', 'revision 1', 'input.out', 'memory.in', *labels)),
@@ -46,8 +57,14 @@ def rehearse(browser, scratch):
          ('200 nodes', '<li>limit-199', *labels)),
         ('over-node-limit', {**graph, 'nodes': limit_nodes},
          ('201 nodes', 'Preview limit reached. Use a smaller region graph.')),
+        ('at-link-limit', {**graph, 'nodes': mixed_nodes, 'edges': mixed_edges[:1000]},
+         ('500 wires', '500 semantic links', '<li>input.relationship', *labels)),
+        ('over-link-limit', {**graph, 'nodes': mixed_nodes, 'edges': mixed_edges},
+         ('500 wires', '501 semantic links', 'Preview limit reached. Use a smaller region graph.')),
         ('invalid', invalid, ('Genome projection rejected.',)),
     ]
+    expected_items = {'at-node-limit': 201, 'at-link-limit': 1002}
+    summaries_only = {'over-node-limit', 'over-link-limit'}
     for name, value, _ in cases:
         (public / f'{name}.html').write_text(
             HTML.format(sha='a'*40, graph=escape(json.dumps(value), quote=True), entry=ENTRY),
@@ -68,8 +85,8 @@ def rehearse(browser, scratch):
                 if (not all(value in result.stdout for value in required)
                         or '<p>Loading</p>' in result.stdout
                         or (name == 'invalid' and '<h2>' in result.stdout)
-                        or (name == 'at-node-limit' and result.stdout.count('<li>') != 201)
-                        or (name == 'over-node-limit' and ('<li>' in result.stdout
+                        or (name in expected_items and result.stdout.count('<li>') != expected_items[name])
+                        or (name in summaries_only and ('<li>' in result.stdout
                             or any(label in result.stdout for label in labels)))):
                     raise ValueError(f'{name}: unexpected browser DOM')
                 print(f'PASS {name}: Genome DOM rendered by Chromium')

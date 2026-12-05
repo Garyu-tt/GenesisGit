@@ -31,6 +31,11 @@ python3 genesis/checkpoint_inspect.py <directory> <expected-identity> list --lim
 
 Run `python3 genesis/checkpoint_inspect.py <source> <identity> compare <tick> <comparison-directory>` to verify exactly the same published tick in two private journals. Exit 0 means both snapshots verified; the JSON `same_payload` field distinguishes identical bytes from distinct branch state. Exit 1 means at least one snapshot did not verify; there is no comparison or fallback. The command reads metadata and hashes, not runtime state, and does not hold both journal locks at once.
 
+Add `--require-same` when the comparison is a copy-verification gate. Exit 0
+then requires identical verified payloads. Two verified but different
+snapshots still emit comparison JSON, with exit 3; failed verification still
+exits 1 with no comparison JSON.
+
 ### Fork a verified checkpoint locally
 
 For an explicitly chosen tick, `origin.fork_tick(tick, new_directory)` copies only that checkpoint and returns an independent journal with the same runtime identity and size cap. It verifies the source first and checks the copied bytes again before publication. The destination must be outside the source journal and must not already exist; its parent must exist and, like the source, be trusted and private. A failure after creating the destination can leave an empty uncommitted journal directory; do not reuse it for a retry. Forking does not load the runtime, provision infrastructure, copy credentials, or implicitly fork other history.

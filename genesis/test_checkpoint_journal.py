@@ -422,10 +422,10 @@ CheckpointJournal(root, identity).commit(20, save, retry_unpublished=sys.argv[3]
         changed = clone.commit(20, lambda path: path.write_bytes(b'cloned branch'))
         script = Path(__file__).with_name('checkpoint_inspect.py')
 
-        def compare(tick):
+        def compare(tick, *flags):
             return subprocess.run(
                 [sys.executable, '-B', str(script), str(source.root), IDENTITY,
-                 'compare', str(tick), str(clone.root)],
+                 'compare', str(tick), str(clone.root), *flags],
                 capture_output=True, text=True, timeout=10,
             )
 
@@ -436,7 +436,14 @@ CheckpointJournal(root, identity).commit(20, save, retry_unpublished=sys.argv[3]
                 'left': source.inspect_tick(tick), 'right': clone.inspect_tick(tick),
                 'same_payload': expected,
             })
+        for tick, expected_status in ((10, 0), (20, 3)):
+            guarded = compare(tick, '--require-same')
+            self.assertEqual(guarded.returncode, expected_status, guarded.stderr)
+            self.assertEqual(guarded.stdout, compare(tick).stdout)
         changed.write_bytes(b'corrupt')
+        guarded = compare(20, '--require-same')
+        self.assertEqual(guarded.returncode, 1)
+        self.assertEqual(guarded.stdout, '')
         for tick in (20, 30):
             result = compare(tick)
             self.assertEqual(result.returncode, 1)

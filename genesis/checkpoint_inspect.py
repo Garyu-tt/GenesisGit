@@ -22,6 +22,7 @@ def main(argv=None):
     compare = commands.add_parser('compare', help='compare one verified tick in two journals')
     compare.add_argument('tick', type=int)
     compare.add_argument('other_directory', type=Path, help='existing second private journal')
+    compare.add_argument('--require-same', action='store_true', help='exit 3 on verified mismatch')
     args = parser.parse_args(argv)
 
     try:
@@ -39,7 +40,7 @@ def main(argv=None):
             right = other.inspect_tick(args.tick)
             result = {'left': left, 'right': right,
                       'same_payload': (left['sha256'], left['size']) == (right['sha256'], right['size'])}
-            status = 0
+            status = 3 if args.require_same and not result['same_payload'] else 0
         else:
             verified, rejected, next_before = journal.inspect_history_page(args.limit, before=args.before)
             result = {'verified': verified, 'rejected': rejected}

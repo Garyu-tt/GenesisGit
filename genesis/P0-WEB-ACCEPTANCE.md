@@ -1,6 +1,14 @@
 # P0: accept the read-only Genome page in GitLab
 
-Run this only on an already authorized disposable GitLab development instance built from the candidate commit. Do not use live user projects. Read the exact Ruby, Node and Yarn versions from .ruby-version and .tool-versions; confirm PostgreSQL, Redis, Gitaly, Rails and Workhorse work before recording a browser result. Record the candidate SHA, browser, outcomes and any failed prerequisite. Never record credentials, cookies or private graph data.
+Run this only on an already authorized disposable GitLab development instance built from the candidate commit. Do not use live user projects. Confirm PostgreSQL, Redis, Gitaly, Rails and Workhorse work before recording a browser result. Record the candidate SHA, browser, outcomes and any failed prerequisite. Never record credentials, cookies or private graph data.
+
+Before testing, run the [build tool inventory](P0-TOOLCHAIN-INVENTORY.md) on that
+disposable host. Use the candidate commit's `.ruby-version`, `.tool-versions`,
+and `Gemfile.lock` rather than the generic root README or the standalone CI
+Node version. Verify the installed Ruby, Node, Yarn and Bundler versions
+separately; finding commands on PATH is not a readiness pass. If a required
+tool is missing or mismatched, record it and leave the Rails/browser gate
+not run rather than substituting another build.
 
 1. Run `bundle exec rspec spec/controllers/projects/genomes_controller_spec.rb`; preserve the exit status. The standalone Node job imports the real page entry with a DOM stub to check ready, rejected, and missing-panel states. It does not run this suite, compile the Rails frontend, or prove actual browser access.
 2. In a private test project, commit a copy of `genesis/p0-browser-smoke-graph.json` as `connectome/graph.json`. Record its full commit SHA. Change the JSON revision to 2 in a second commit on the default branch. Leave both commits reachable.

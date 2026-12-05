@@ -1,0 +1,3 @@
+# The offline gate hashes the upstream Git blob bytes.
+/LICENSE text eol=lf
+/editor-projection.mjs text eol=lf

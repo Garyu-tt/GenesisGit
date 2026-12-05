@@ -16,6 +16,7 @@ def main(argv=None):
     listing.add_argument('--limit', type=int, choices=range(1, 33), default=10,
                          metavar='1..32')
     listing.add_argument('--before', type=int, metavar='TICK', help='only verify ticks below TICK')
+    listing.add_argument('--with-cursor', action='store_true', help='include next_before')
     show = commands.add_parser('show', help='verify one exact published tick')
     show.add_argument('tick', type=int)
     compare = commands.add_parser('compare', help='compare one verified tick in two journals')
@@ -40,8 +41,10 @@ def main(argv=None):
                       'same_payload': (left['sha256'], left['size']) == (right['sha256'], right['size'])}
             status = 0
         else:
-            verified, rejected = journal.inspect_history(args.limit, before=args.before)
+            verified, rejected, next_before = journal.inspect_history_page(args.limit, before=args.before)
             result = {'verified': verified, 'rejected': rejected}
+            if args.with_cursor:
+                result['next_before'] = next_before
             status = 1 if rejected else 0
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f'Checkpoint inspection failed: {type(exc).__name__}', file=sys.stderr)

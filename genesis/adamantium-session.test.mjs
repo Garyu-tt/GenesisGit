@@ -24,3 +24,16 @@ test('wrong typed port rejected',()=>{const i=fixture();i.graph.nodes[1].ports[0
 test('duplicate node rejected',()=>{const i=fixture();i.graph.nodes.push(i.graph.nodes[0]);assert.throws(()=>openGenomeProjection(i),/duplicate node/);});
 test('input unchanged and private metadata omitted',()=>{const i=fixture();i.graph.secret='not-for-editor';const old=JSON.stringify(i);const r=openGenomeProjection(i);assert.equal(JSON.stringify(i),old);assert.equal(JSON.stringify(r).includes('not-for-editor'),false);});
 test('non-genome domain rejected before projection',()=>{const i=fixture();i.graph.domain='program';assert.throws(()=>openGenomeProjection(i),/genome graph/);});
+
+test('P0 browser smoke fixture projects two nodes and one wire', () => {
+  const graph = JSON.parse(readFileSync(new URL('./p0-browser-smoke-graph.json', import.meta.url), 'utf8'));
+  for (const revision of [1, 2]) {
+    graph.revision = revision;
+    const { projection } = openGenomeProjection({ projectId: 12, commitSha: 'a'.repeat(40), graph });
+    assert.equal(projection.source.graphId, 'genesis-p0-smoke');
+    assert.equal(projection.source.revision, revision);
+    assert.equal(projection.renderNodes.length, 2);
+    assert.equal(projection.renderEdges.length, 1);
+    assert.equal(projection.semanticEdges.length, 0);
+  }
+});

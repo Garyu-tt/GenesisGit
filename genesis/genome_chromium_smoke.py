@@ -33,11 +33,19 @@ def rehearse(browser, scratch):
         copyfile(REPO / rel, target)
     graph = json.loads((REPO / FIXTURE).read_text(encoding='utf-8'))
     invalid = {**graph, 'edges': [{**graph['edges'][0], 'toPort': 'not-a-port'}]}
+    # Keep the original valid wire, and add independent, uniquely named nodes.
+    limit_nodes = graph['nodes'] + [
+        {**graph['nodes'][0], 'id': f'limit-{i}'} for i in range(2, 201)
+    ]
     labels = ('aria-label="Genome nodes"', 'aria-label="Genome links"')
     cases = [
         ('first', graph, ('Genome graph (read-only)', 'revision 1', 'input.out', 'memory.in', *labels)),
         ('second', {**graph, 'revision': 2},
          ('Genome graph (read-only)', 'revision 2', 'input.out', 'memory.in', *labels)),
+        ('at-node-limit', {**graph, 'nodes': limit_nodes[:200]},
+         ('200 nodes', '<li>limit-199', *labels)),
+        ('over-node-limit', {**graph, 'nodes': limit_nodes},
+         ('201 nodes', 'Preview limit reached. Use a smaller region graph.')),
         ('invalid', invalid, ('Genome projection rejected.',)),
     ]
     for name, value, _ in cases:
@@ -59,7 +67,10 @@ def rehearse(browser, scratch):
                     capture_output=True, encoding='utf-8', errors='replace', timeout=30, check=True)
                 if (not all(value in result.stdout for value in required)
                         or '<p>Loading</p>' in result.stdout
-                        or (name == 'invalid' and '<h2>' in result.stdout)):
+                        or (name == 'invalid' and '<h2>' in result.stdout)
+                        or (name == 'at-node-limit' and result.stdout.count('<li>') != 201)
+                        or (name == 'over-node-limit' and ('<li>' in result.stdout
+                            or any(label in result.stdout for label in labels)))):
                     raise ValueError(f'{name}: unexpected browser DOM')
                 print(f'PASS {name}: Genome DOM rendered by Chromium')
         finally:

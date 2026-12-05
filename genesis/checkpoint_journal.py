@@ -79,27 +79,37 @@ class CheckpointJournal:
                 self.sync_dir()
         return target
 
+    def _restore_marker(self, marker, tick, restore):
+        if marker.stat().st_size > 4096:
+            raise ValueError('manifest too large')
+        record = json.loads(marker.read_text())
+        if (type(record.get('tick')) is not int or record['tick'] != tick
+                or record.get('identity') != self.identity):
+            raise ValueError('identity or tick mismatch')
+        payload = marker.with_suffix('.npz')
+        digest, size = self.digest(payload)
+        if digest != record.get('sha256') or size != record.get('size'):
+            raise ValueError('payload mismatch')
+        runtime = restore(payload)
+        if runtime.tick != tick or runtime.identity != self.identity:
+            raise ValueError('runtime mismatch')
+        return runtime
+
+    def recover_tick(self, tick, restore):
+        """Restore one verified published tick, with no fallback."""
+        if type(tick) is not int or not 0 <= tick < 10**16:
+            raise ValueError('invalid tick')
+        marker = self.root / f'tick-{tick:016d}.json'
+        with self.lock():
+            return self._restore_marker(marker, tick, restore)
+
     def recover(self, restore):
         """restore(path) must construct a fresh instance with identity and tick attributes."""
         rejected = []
         with self.lock():
             for marker in self.entries():
                 try:
-                    if marker.stat().st_size > 4096:
-                        raise ValueError('manifest too large')
-                    record = json.loads(marker.read_text())
-                    tick = int(marker.stem[5:])
-                    if (type(record.get('tick')) is not int or record['tick'] != tick
-                            or record.get('identity') != self.identity):
-                        raise ValueError('identity or tick mismatch')
-                    payload = marker.with_suffix('.npz')
-                    digest, size = self.digest(payload)
-                    if digest != record.get('sha256') or size != record.get('size'):
-                        raise ValueError('payload mismatch')
-                    runtime = restore(payload)
-                    if runtime.tick != tick or runtime.identity != self.identity:
-                        raise ValueError('runtime mismatch')
-                    return runtime, rejected
+                    return self._restore_marker(marker, int(marker.stem[5:]), restore), rejected
                 except (OSError, ValueError, AssertionError, KeyError, TypeError, AttributeError) as exc:
                     rejected.append((marker.name, type(exc).__name__))
         raise RuntimeError(f'no valid committed checkpoint: {rejected}')

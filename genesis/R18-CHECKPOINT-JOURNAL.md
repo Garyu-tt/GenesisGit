@@ -5,3 +5,5 @@ A trusted private local directory stores immutable tick-addressed payloads. SHA-
 R17 integration: construct CheckpointJournal(directory, brain.identity); call commit(brain.tick, brain.save_full); restore callback must construct Plastic(), call load_full(path), and return the instance. Retain the rejected marker list and use a new journal directory when resuming from an older checkpoint after corruption; never overwrite existing history or silently skip tick numbers. No automatic pruning or network replication is provided.
 
 Nine local Python unittest cases passed using small synthetic JSON payloads; the .npz extension denotes the expected runtime payload convention, not a test of NumPy deserialization. Real R17 integration, long-duration paced stability, physical power loss and backup replication are not verified by these tests. Windows was not modified. No service is enabled by this change.
+
+For explicit historical restore, use recover_tick(tick, restore). It checks the same manifest and payload as recovery, but never substitutes a different tick if the requested snapshot is missing or corrupt.

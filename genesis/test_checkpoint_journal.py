@@ -48,6 +48,36 @@ CheckpointJournal(Path(sys.argv[1]), sys.argv[2]).commit(12, save)
 
         self.assertEqual(reopened.recover_tick(12, load).tick, 12)
 
+    def test_inspect_cli_lists_history_and_refuses_wrong_exact_tick(self):
+        import subprocess
+        import sys
+
+        cli = Path(__file__).with_name('checkpoint_inspect.py')
+        base = [sys.executable, '-B', str(cli), self.tmp.name, IDENTITY]
+
+        def run(*arguments):
+            return subprocess.run([*base, *arguments], check=False, capture_output=True,
+                                  text=True, timeout=10)
+
+        self.j.commit(10, save(10))
+        damaged = self.j.commit(20, save(20))
+        good = run('show', '10')
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertEqual(json.loads(good.stdout), {'checkpoint': self.j.inspect_tick(10)})
+        damaged.write_bytes(b'truncated')
+        listing = run('list')
+        self.assertEqual(listing.returncode, 1)
+        self.assertEqual(json.loads(listing.stdout),
+                         {'verified': [self.j.inspect_tick(10)],
+                          'rejected': [{'tick': 20, 'reason': 'ValueError'}]})
+        self.assertEqual(listing.stderr, '')
+        for missing in ('20', '30'):
+            wanted = run('show', missing)
+            self.assertEqual(wanted.returncode, 1)
+            self.assertEqual(wanted.stdout, '')
+            self.assertTrue(wanted.stderr.startswith('Checkpoint inspection failed: '))
+            self.assertNotIn(self.tmp.name, wanted.stderr)
+
     def test_latest(self):
         self.j.commit(10, save(10)); self.j.commit(20, save(20))
         r, rejected = self.j.recover(restore)

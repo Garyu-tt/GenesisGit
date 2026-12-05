@@ -78,6 +78,39 @@ CheckpointJournal(Path(sys.argv[1]), sys.argv[2]).commit(12, save)
             self.assertTrue(wanted.stderr.startswith('Checkpoint inspection failed: '))
             self.assertNotIn(self.tmp.name, wanted.stderr)
 
+    def test_history_cli_continuation_includes_rejected_ticks(self):
+        import subprocess
+        import sys
+
+        cli = Path(__file__).with_name('checkpoint_inspect.py')
+        self.j.commit(10, save(10))
+        self.j.commit(20, save(20)).write_bytes(b'damaged')
+        self.j.commit(30, save(30))
+
+        def listing(*args):
+            return subprocess.run(
+                [sys.executable, '-B', str(cli), str(self.j.root), IDENTITY,
+                 'list', '--limit', '1', '--with-cursor', *args],
+                check=False, capture_output=True, text=True, timeout=10,
+            )
+
+        newest = listing()
+        self.assertEqual(newest.returncode, 0, newest.stderr)
+        self.assertEqual(json.loads(newest.stdout)['next_before'], 30)
+        damaged = listing('--before', '30')
+        self.assertEqual(damaged.returncode, 1)
+        damage = json.loads(damaged.stdout)
+        self.assertEqual(damage, {'verified': [], 'rejected': [{'tick': 20, 'reason': 'ValueError'}],
+                                  'next_before': 20})
+        oldest = listing('--before', '20')
+        self.assertEqual(oldest.returncode, 0, oldest.stderr)
+        self.assertEqual(json.loads(oldest.stdout),
+                         {'verified': [self.j.inspect_tick(10)], 'rejected': [], 'next_before': None})
+        empty = listing('--before', '10')
+        self.assertEqual(empty.returncode, 0, empty.stderr)
+        self.assertEqual(json.loads(empty.stdout),
+                         {'verified': [], 'rejected': [], 'next_before': None})
+
     def test_fork_tick_copies_exact_history_into_a_new_journal(self):
         root = Path(self.tmp.name)
         self.j = CheckpointJournal(root / 'source', IDENTITY)

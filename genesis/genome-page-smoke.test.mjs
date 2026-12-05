@@ -51,7 +51,7 @@ test('Genome page replaces loading with the selected graph revision and edges', 
   assert.match(root.children[1].textContent, /genesis-p0-smoke.*revision 2/);
   assert.equal(root.children[2].textContent, '2 nodes · 1 wires · 0 semantic links');
   assert.equal(root.children[3].attributes.get('aria-label'), 'Genome nodes');
-  assert.equal(root.children[4].attributes.get('aria-label'), 'Genome links');
+  assert.equal(root.children[4].attributes.get('aria-label'), 'Genome wires');
   assert.equal(root.children[3].children.length, 2);
   assert.equal(root.children[4].children.length, 1);
   assert.match(root.children[4].children[0].textContent, /input\.out.*memory\.in.*signal.*delay 0/);

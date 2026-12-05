@@ -37,11 +37,17 @@ function renderProjection(element) {
     appendText(element, 'p', 'This genome revision has no links.');
     return;
   }
-  const edges = appendText(element, 'ul', '');
-  edges.setAttribute('aria-label', 'Genome links');
-  [...projection.renderEdges, ...projection.semanticEdges].forEach((edge) => {
-    appendText(edges, 'li', `${edge.fromNode}.${edge.fromPort} → ${edge.toNode}.${edge.toPort} · ${edge.semantics} · delay ${edge.delayTicks}`);
-  });
+  for (const [label, links] of [
+    ['Genome wires', projection.renderEdges],
+    ['Genome semantic links', projection.semanticEdges],
+  ]) {
+    if (!links.length) continue;
+    const edges = appendText(element, 'ul', '');
+    edges.setAttribute('aria-label', label);
+    links.forEach((edge) => {
+      appendText(edges, 'li', `${edge.fromNode}.${edge.fromPort} → ${edge.toNode}.${edge.toPort} · ${edge.semantics} · delay ${edge.delayTicks}`);
+    });
+  }
 }
 
 if (root) {

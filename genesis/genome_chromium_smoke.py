@@ -33,10 +33,11 @@ def rehearse(browser, scratch):
         copyfile(REPO / rel, target)
     graph = json.loads((REPO / FIXTURE).read_text(encoding='utf-8'))
     invalid = {**graph, 'edges': [{**graph['edges'][0], 'toPort': 'not-a-port'}]}
+    labels = ('aria-label="Genome nodes"', 'aria-label="Genome links"')
     cases = [
-        ('first', graph, ('Genome graph (read-only)', 'revision 1', 'input.out', 'memory.in')),
+        ('first', graph, ('Genome graph (read-only)', 'revision 1', 'input.out', 'memory.in', *labels)),
         ('second', {**graph, 'revision': 2},
-         ('Genome graph (read-only)', 'revision 2', 'input.out', 'memory.in')),
+         ('Genome graph (read-only)', 'revision 2', 'input.out', 'memory.in', *labels)),
         ('invalid', invalid, ('Genome projection rejected.',)),
     ]
     for name, value, _ in cases:

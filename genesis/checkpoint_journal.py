@@ -93,9 +93,12 @@ class CheckpointJournal:
         if (type(record.get('tick')) is not int or record['tick'] != tick
                 or record.get('identity') != self.identity):
             raise ValueError('identity or tick mismatch')
+        declared_size = record.get('size')
+        if type(declared_size) is not int or not 1 <= declared_size <= self.max_bytes:
+            raise ValueError('invalid manifest size')
         payload = marker.with_suffix('.npz')
         digest, size = self.digest(payload)
-        if digest != record.get('sha256') or size != record.get('size'):
+        if digest != record.get('sha256') or size != declared_size:
             raise ValueError('payload mismatch')
         return {'tick': tick, 'identity': self.identity, 'sha256': digest, 'size': size}
 

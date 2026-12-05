@@ -350,6 +350,24 @@ CheckpointJournal(root, identity).commit(20, save, retry_unpublished=sys.argv[3]
             with self.subTest(limit=limit), self.assertRaisesRegex(ValueError, 'history limit'):
                 self.j.inspect_history(limit)
 
+    def test_manifest_size_must_be_an_integer_even_when_numerically_equal(self):
+        self.j.commit(10, save(10))
+        latest = self.j.commit(20, lambda path: path.write_bytes(b'x'))
+        marker = latest.with_suffix('.json')
+        self.assertEqual(self.j.inspect_tick(20)['size'], 1)
+        record = json.loads(marker.read_text())
+        for wrong_size in (True, 1.0, '1', 0, -1, self.j.max_bytes + 1):
+            with self.subTest(size=wrong_size, kind=type(wrong_size).__name__):
+                marker.write_text(json.dumps({**record, 'size': wrong_size}))
+                with self.assertRaisesRegex(ValueError, 'invalid manifest size'):
+                    self.j.recover_tick(20, lambda _: self.fail('bad size reached runtime load'))
+                verified, rejected = self.j.inspect_history()
+                self.assertEqual([entry['tick'] for entry in verified], [10])
+                self.assertEqual(rejected, [{'tick': 20, 'reason': 'ValueError'}])
+                runtime, rejected_restore = self.j.recover(restore)
+                self.assertEqual(runtime.tick, 10)
+                self.assertEqual(rejected_restore, [(marker.name, 'ValueError')])
+
     def test_corrupt_fallback(self):
         self.j.commit(10, save(10)); p = self.j.commit(20, save(20))
         p.write_bytes(b'corrupt')

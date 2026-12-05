@@ -4,6 +4,7 @@ from functools import partial
 from html import escape
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 from shutil import copyfile
 import subprocess
@@ -25,7 +26,23 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
-def rehearse(browser, scratch):
+def git_fixture_pages(scratch):
+    from p0_make_genome_fixture import create_fixture
+
+    repo = scratch / 'git-fixture'
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith('GIT_')}
+    env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+    pages = {}
+    for name, (_, sha) in zip(('first', 'second'), create_fixture(repo).items(), strict=True):
+        payload = subprocess.check_output(
+            ['git', '-C', str(repo), 'show', f'{sha}:connectome/graph.json'], env=env)
+        pages[name] = (sha, payload.decode('utf-8'))
+    if pages['first'][0] == pages['second'][0]:
+        raise ValueError('Genome fixture revisions did not produce distinct commits')
+    return pages
+
+
+def rehearse(browser, scratch, git_fixture=False):
     public = scratch / 'static'
     for rel in MODULES:
         target = public / rel
@@ -74,9 +91,11 @@ def rehearse(browser, scratch):
     ]
     expected_items = {'at-node-limit': 201, 'at-link-limit': 1002, 'node-only': 2, 'semantic-only': 3}
     summaries_only = {'over-node-limit', 'over-link-limit', 'empty'}
+    git_pages = git_fixture_pages(scratch) if git_fixture else {}
     for name, value, _ in cases:
+        sha, graph_text = git_pages[name] if name in git_pages else ('a' * 40, json.dumps(value))
         (public / f'{name}.html').write_text(
-            HTML.format(sha='a'*40, graph=escape(json.dumps(value), quote=True), entry=ENTRY),
+            HTML.format(sha=sha, graph=escape(graph_text, quote=True), entry=ENTRY),
             encoding='utf-8')
     handler = partial(QuietHandler, directory=str(public))
     with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
@@ -93,6 +112,7 @@ def rehearse(browser, scratch):
                     capture_output=True, encoding='utf-8', errors='replace', timeout=30, check=True)
                 if (not all(value in result.stdout for value in required)
                         or '<p>Loading</p>' in result.stdout
+                        or (name in git_pages and f'data-commit-sha="{git_pages[name][0]}"' not in result.stdout)
                         or (name == 'invalid' and '<h2>' in result.stdout)
                         or (name in expected_items and result.stdout.count('<li>') != expected_items[name])
                         or (name in ('node-only', 'semantic-only') and wires_label in result.stdout)
@@ -101,7 +121,8 @@ def rehearse(browser, scratch):
                         or (name in summaries_only and ('<li>' in result.stdout
                             or any(label in result.stdout for label in (*labels, semantic_label))))):
                     raise ValueError(f'{name}: unexpected browser DOM')
-                print(f'PASS {name}: Genome DOM rendered by Chromium')
+                source = f' at Git commit {git_pages[name][0]}' if name in git_pages else ''
+                print(f'PASS {name}: Genome DOM rendered by Chromium{source}')
         finally:
             server.shutdown()
             thread.join()
@@ -110,12 +131,14 @@ def rehearse(browser, scratch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('chromium', type=Path, help='path to an installed Chromium executable')
+    parser.add_argument('--git-fixture', action='store_true',
+                        help='render the first two cases from generated local Git commits')
     args = parser.parse_args()
     browser = args.chromium.resolve()
     if not browser.is_file():
         parser.error('Chromium path must name an existing executable')
     with tempfile.TemporaryDirectory(prefix='genesis-genome-chromium-') as folder:
-        rehearse(browser, Path(folder))
+        rehearse(browser, Path(folder), args.git_fixture)
 
 
 if __name__ == '__main__':

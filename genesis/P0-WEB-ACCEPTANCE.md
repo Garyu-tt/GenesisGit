@@ -21,7 +21,7 @@ This area is a read-only graph preview. A pass does not prove an editor, runtime
 Optional browser-only rehearsal: run `python3 genesis/genome_chromium_smoke.py <path-to-chromium>` with an installed Chromium-compatible browser. It serves only the synthetic fixture and tracked JS modules on loopback, uses a fresh profile for each case, and does not verify Rails, authorization, or deployment.
 
 
-Optional local preparation for step 2: `python3 genesis/p0_make_genome_fixture.py <new-local-directory>` creates a new synthetic Git repository on `main` and prints both full commit IDs. It refuses an existing directory, sets no remote and performs no push. The local fixture does not count as a GitLab test. Only import the synthetic history into an already authorized disposable project; do not replace an existing project or its history.
+Optional local preparation for step 2: `python3 genesis/p0_make_genome_fixture.py <new-local-directory>` creates a new synthetic Git repository on `main` and prints both full commit IDs. It refuses an existing directory, sets no remote and performs no push. The local fixture does not count as a GitLab test. Add `--git-fixture` to the Chromium rehearsal to render both unmodified graph blobs from those generated Git revisions, with the full SHAs printed in the result. Only import the synthetic history into an already authorized disposable project; do not replace an existing project or its history.
 
 ## Record four independent P0 results
 

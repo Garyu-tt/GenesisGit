@@ -21,6 +21,8 @@ This area is a read-only graph preview. A pass does not prove an editor, runtime
 Optional browser-only rehearsal: run `python3 genesis/genome_chromium_smoke.py <path-to-chromium>` with an installed Chromium-compatible browser. It serves only the synthetic fixture and tracked JS modules on loopback, uses a fresh profile for each case, and does not verify Rails, authorization, or deployment.
 
 
+Optional local preparation for step 2: `python3 genesis/p0_make_genome_fixture.py <new-local-directory>` creates a new synthetic Git repository on `main` and prints both full commit IDs. It refuses an existing directory, sets no remote and performs no push. The local fixture does not count as a GitLab test. Only import the synthetic history into an already authorized disposable project; do not replace an existing project or its history.
+
 ## Record four independent P0 results
 
 Use one candidate commit. Record the full output of `git rev-parse HEAD`, the tool version, and pass, fail, or not run for each row. If you combine changes locally, report the base SHA and each applied commit; do not use separate draft passes as proof of an integrated candidate.

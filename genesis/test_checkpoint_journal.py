@@ -20,6 +20,34 @@ class Tests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.j = CheckpointJournal(self.tmp.name, IDENTITY)
 
+    def test_restart_recovers_a_snapshot_written_by_another_process(self):
+        import subprocess
+        import sys
+
+        writer = """
+from pathlib import Path
+import sys
+from checkpoint_journal import CheckpointJournal
+
+def save(path):
+    path.write_bytes(b'persisted across an interpreter exit')
+
+CheckpointJournal(Path(sys.argv[1]), sys.argv[2]).commit(12, save)
+"""
+        subprocess.run([sys.executable, '-B', '-c', writer, self.tmp.name, IDENTITY],
+                       cwd=Path(__file__).resolve().parent, check=True, timeout=10)
+        reopened = CheckpointJournal(self.tmp.name, IDENTITY)
+        data = b'persisted across an interpreter exit'
+        self.assertEqual(reopened.inspect_history(), (
+            [dict(tick=12, identity=IDENTITY, sha256=sha256(data).hexdigest(),
+                  size=len(data))], []))
+
+        def load(path):
+            self.assertEqual(path.read_bytes(), data)
+            return SimpleNamespace(tick=12, identity=IDENTITY)
+
+        self.assertEqual(reopened.recover_tick(12, load).tick, 12)
+
     def test_latest(self):
         self.j.commit(10, save(10)); self.j.commit(20, save(20))
         r, rejected = self.j.recover(restore)

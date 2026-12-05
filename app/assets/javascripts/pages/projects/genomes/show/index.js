@@ -25,10 +25,12 @@ function renderProjection(element) {
     return;
   }
   const nodes = appendText(element, 'ul', '');
+  nodes.setAttribute('aria-label', 'Genome nodes');
   projection.renderNodes.forEach((node) => {
     appendText(nodes, 'li', `${node.id} · ${node.kind} · ${node.typeRef || node.graphRef} · ${node.ports.length} ports`);
   });
   const edges = appendText(element, 'ul', '');
+  edges.setAttribute('aria-label', 'Genome links');
   [...projection.renderEdges, ...projection.semanticEdges].forEach((edge) => {
     appendText(edges, 'li', `${edge.fromNode}.${edge.fromPort} → ${edge.toNode}.${edge.toPort} · ${edge.semantics} · delay ${edge.delayTicks}`);
   });

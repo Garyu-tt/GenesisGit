@@ -179,6 +179,54 @@ CheckpointJournal(Path(sys.argv[1]), sys.argv[2]).commit(12, save)
             self.j.commit(tick, save(tick), retry_unpublished=True)
         self.assertEqual(self.j.inspect_tick(tick), exact)
 
+    def test_new_process_retries_checkpoint_after_writer_exits_before_marker(self):
+        import subprocess
+        import sys
+
+        self.j.commit(10, save(10))
+        worker = """
+from pathlib import Path
+import os
+import sys
+from checkpoint_journal import CheckpointJournal
+
+root, identity = sys.argv[1:3]
+if sys.argv[3] == 'interrupt':
+    replace = os.replace
+    def publish(src, dst):
+        if Path(dst).name == 'tick-0000000000000020.json':
+            os._exit(77)
+        return replace(src, dst)
+    os.replace = publish
+
+def save(path):
+    path.write_bytes(b'stateful payload across processes')
+
+CheckpointJournal(root, identity).commit(20, save, retry_unpublished=sys.argv[3] == 'retry')
+"""
+        def run(action):
+            return subprocess.run([sys.executable, '-B', '-c', worker,
+                                   self.tmp.name, IDENTITY, action],
+                                  cwd=Path(__file__).resolve().parent,
+                                  check=False, capture_output=True, timeout=10)
+
+        first = run('interrupt')
+        self.assertEqual(first.returncode, 77, first.stderr)
+        marker = self.j.root / 'tick-0000000000000020.json'
+        payload = marker.with_suffix('.npz')
+        data = b'stateful payload across processes'
+        self.assertFalse(marker.exists())
+        self.assertEqual(payload.read_bytes(), data)
+        self.assertEqual(self.j.recover(restore)[0].tick, 10)
+        self.assertTrue(list(self.j.root.glob('.staging-*')))
+
+        retry = run('retry')
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertEqual(self.j.inspect_tick(20),
+                         dict(tick=20, identity=IDENTITY, sha256=sha256(data).hexdigest(),
+                              size=len(data)))
+        self.assertEqual([r['tick'] for r in self.j.inspect_history()[0]], [20, 10])
+
     def test_latest(self):
         self.j.commit(10, save(10)); self.j.commit(20, save(20))
         r, rejected = self.j.recover(restore)

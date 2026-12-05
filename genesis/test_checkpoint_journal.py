@@ -145,6 +145,40 @@ CheckpointJournal(Path(sys.argv[1]), sys.argv[2]).commit(12, save)
         self.assertEqual([m['tick'] for m in journal.inspect_history()[0]], [20, 10])
 
 
+    def test_explicit_retry_after_manifest_rename_failure(self):
+        import os
+        from unittest.mock import patch
+
+        self.j.commit(10, save(10))
+        tick = 20
+        marker = self.j.root / f'tick-{tick:016d}.json'
+        orphan = marker.with_suffix('.npz')
+        replace = os.replace
+
+        def fail_manifest(source, destination):
+            if destination == marker:
+                raise OSError('synthetic interruption before manifest publish')
+            return replace(source, destination)
+
+        with patch('checkpoint_journal.os.replace', side_effect=fail_manifest):
+            with self.assertRaisesRegex(OSError, 'synthetic interruption'):
+                self.j.commit(tick, lambda p: p.write_bytes(b'old unpublished payload'))
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.j.recover(restore)[0].tick, 10)
+        with self.assertRaises(FileExistsError):
+            self.j.commit(tick, save(tick))
+        with self.assertRaisesRegex(ValueError, 'empty checkpoint'):
+            self.j.commit(tick, lambda p: p.touch(), retry_unpublished=True)
+        self.assertEqual(orphan.read_bytes(), b'old unpublished payload')
+        self.assertFalse(marker.exists())
+
+        self.j.commit(tick, save(tick), retry_unpublished=True)
+        self.assertEqual(self.j.recover_tick(tick, restore).tick, tick)
+        exact = self.j.inspect_tick(tick)
+        with self.assertRaises(ValueError):
+            self.j.commit(tick, save(tick), retry_unpublished=True)
+        self.assertEqual(self.j.inspect_tick(tick), exact)
+
     def test_latest(self):
         self.j.commit(10, save(10)); self.j.commit(20, save(20))
         r, rejected = self.j.recover(restore)

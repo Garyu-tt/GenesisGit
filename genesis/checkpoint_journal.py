@@ -51,7 +51,10 @@ class CheckpointJournal:
         return sorted((p for p in self.root.glob('tick-*.json')
                        if re.fullmatch(r'tick-[0-9]{16}\.json', p.name)), reverse=True)
 
-    def commit(self, tick, save):
+    def commit(self, tick, save, *, retry_unpublished=False):
+        """Publish a tick; optionally replace its unpublished regular-file payload."""
+        if type(retry_unpublished) is not bool:
+            raise ValueError('invalid retry flag')
         if type(tick) is not int or not 0 <= tick < 10**16:
             raise ValueError('invalid tick')
         name = f'tick-{tick:016d}'
@@ -61,8 +64,11 @@ class CheckpointJournal:
             entries = self.entries()
             if entries and tick <= int(entries[0].stem[5:]):
                 raise ValueError('nonmonotonic commit')
-            if target.exists() or marker.exists():
+            if marker.exists() or marker.is_symlink():
                 raise FileExistsError(name)
+            if target.exists() or target.is_symlink():
+                if not retry_unpublished or target.is_symlink() or not target.is_file():
+                    raise FileExistsError(name)
             with tempfile.TemporaryDirectory(prefix='.staging-', dir=self.root) as tmp:
                 payload = Path(tmp) / 'state.npz'
                 save(payload)

@@ -15,3 +15,5 @@ Run `python3 genesis/checkpoint_inspect.py <directory> <expected-identity> list 
 ### Fork a verified checkpoint locally
 
 For an explicitly chosen tick, `origin.fork_tick(tick, new_directory)` copies only that checkpoint and returns an independent journal with the same runtime identity and size cap. It verifies the source first and checks the copied bytes again before publication. The destination must be outside the source journal and must not already exist; its parent must exist and, like the source, be trusted and private. A failure after creating the destination can leave an empty uncommitted journal directory; do not reuse it for a retry. Forking does not load the runtime, provision infrastructure, copy credentials, or implicitly fork other history.
+
+Run `python3 genesis/checkpoint_fork.py <source> <expected-identity> <tick> <new-directory>` to copy one verified tick without launching the runtime. Success prints JSON metadata from the new journal. Exit 1 means the fork or its verification failed; exit 2 means invalid CLI syntax. The command never overwrites a directory and never substitutes a different tick.

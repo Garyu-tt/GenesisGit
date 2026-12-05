@@ -330,6 +330,38 @@ CheckpointJournal(root, identity).commit(20, save, retry_unpublished=sys.argv[3]
         self.j.commit(10, save(10)); self.j.commit(20, save(21))
         self.assertEqual(self.j.recover(restore)[0].tick, 10)
 
+    def test_cli_refuses_busy_journal_and_recovers_after_writer_unlocks(self):
+        import subprocess
+        import sys
+
+        self.j.commit(10, save(10))
+        root = Path(self.tmp.name)
+        output_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(output_dir.cleanup)
+        new_root = Path(output_dir.name) / 'fork'
+        inspect = Path(__file__).with_name('checkpoint_inspect.py')
+        fork = Path(__file__).with_name('checkpoint_fork.py')
+
+        def run(cli, *args):
+            return subprocess.run([sys.executable, '-B', str(cli), str(root), IDENTITY, *args],
+                                  check=False, capture_output=True, text=True, timeout=10)
+
+        with self.j.lock():
+            for command, args in [(inspect, ('show', '10')), (fork, ('10', str(new_root)))]:
+                blocked = run(command, *args)
+                self.assertEqual(blocked.returncode, 1)
+                self.assertEqual(blocked.stdout, '')
+                self.assertIn('BlockingIOError', blocked.stderr)
+            self.assertFalse(new_root.exists())
+
+        inspected = run(inspect, 'show', '10')
+        self.assertEqual(inspected.returncode, 0, inspected.stderr)
+        output = run(fork, '10', str(new_root))
+        self.assertEqual(output.returncode, 0, output.stderr)
+        self.assertEqual(json.loads(output.stdout), json.loads(inspected.stdout))
+        self.assertEqual(CheckpointJournal(new_root, IDENTITY).inspect_tick(10),
+                         self.j.inspect_tick(10))
+
     def test_writer_lock(self):
         with self.j.lock():
             with self.assertRaises(BlockingIOError): self.j.commit(10, save(10))

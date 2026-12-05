@@ -11,3 +11,26 @@ Run this only on an already authorized disposable GitLab development instance bu
 This area is a read-only graph preview. A pass does not prove an editor, runtime connection, branding, real snapshot storage, or deployment to a live host.
 
 Optional browser-only rehearsal: run `python3 genesis/genome_chromium_smoke.py <path-to-chromium>` with an installed Chromium-compatible browser. It serves only the synthetic fixture and tracked JS modules on loopback, uses a fresh profile for each case, and does not verify Rails, authorization, or deployment.
+
+
+## Record four independent P0 results
+
+Use one candidate commit. Record the full output of `git rev-parse HEAD`, the tool version, and pass, fail, or not run for each row. If you combine changes locally, report the base SHA and each applied commit; do not use separate draft passes as proof of an integrated candidate.
+
+| Check | What counts as a pass |
+| --- | --- |
+| Browser rehearsal (offline) | The synthetic Chromium run passes for normal revisions, malformed data, and the preview limits. This is not a Rails or access-control test. |
+| Synthetic checkpoint lifecycle (Linux) | Verified snapshot, independent fork, different next-tick hashes, and exact restore of the original. Run the journal suite and require the named lifecycle test below to appear. A green suite without that test is not evidence for this row. |
+| GitLab browser and restart | The authorized disposable instance passes the controller and browser steps above, including restart and access checks. |
+| Real runtime checkpoint | On an authorized isolated runner, save and restore a real checkpoint and verify format, runtime identity, tick, hashes, and fork independence. Synthetic payloads do not count. |
+
+For the offline journal row, run from the repository root:
+
+```sh
+git rev-parse HEAD
+cd genesis
+python3 -B -m unittest -v test_checkpoint_journal.Tests.test_p0_operator_cycle_forks_changes_and_restores_exact_snapshot
+python3 -B -m unittest -v test_checkpoint_journal
+```
+
+If the named test is absent, that checkout lacks the P0 lifecycle test; mark the row not run. A checkout that passes only the offline rows is not a working GenesisGIT instance or a release candidate.

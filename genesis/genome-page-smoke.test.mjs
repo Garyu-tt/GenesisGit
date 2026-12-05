@@ -9,6 +9,8 @@ const createElement = (tagName) => ({
   tagName,
   textContent: '',
   children: [],
+  attributes: new Map(),
+  setAttribute(name, value) { this.attributes.set(name, value); },
   appendChild(child) { this.children.push(child); },
   replaceChildren() { this.children.length = 0; },
 });
@@ -48,6 +50,8 @@ test('Genome page replaces loading with the selected graph revision and edges', 
   assert.equal(root.children[0].textContent, 'Genome graph (read-only)');
   assert.match(root.children[1].textContent, /genesis-p0-smoke.*revision 2/);
   assert.equal(root.children[2].textContent, '2 nodes · 1 wires · 0 semantic links');
+  assert.equal(root.children[3].attributes.get('aria-label'), 'Genome nodes');
+  assert.equal(root.children[4].attributes.get('aria-label'), 'Genome wires');
   assert.equal(root.children[3].children.length, 2);
   assert.equal(root.children[4].children.length, 1);
   assert.match(root.children[4].children[0].textContent, /input\.out.*memory\.in.*signal.*delay 0/);
@@ -59,6 +63,23 @@ test('Genome page replaces loading with a generic refusal for an invalid graph',
   assert.deepEqual(root.children.map(({ tagName, textContent }) => [tagName, textContent]), [
     ['p', 'Genome projection rejected. Check the graph schema and typed ports.'],
   ]);
+});
+
+test('Genome page distinguishes a valid empty revision from a rejection', async (t) => {
+  const root = panel(JSON.stringify({ ...fixture, nodes: [], edges: [] }));
+  await runEntry(t, root);
+  assert.deepEqual(root.children.map(({ tagName }) => tagName), ['h2', 'p', 'p', 'p']);
+  assert.match(root.children[1].textContent, /revision 1/);
+  assert.equal(root.children[3].textContent, 'This genome revision has no nodes or links.');
+});
+
+test('Genome page keeps nodes but explains the absence of links', async (t) => {
+  const root = panel(JSON.stringify({ ...fixture, edges: [] }));
+  await runEntry(t, root);
+  assert.deepEqual(root.children.map(({ tagName }) => tagName), ['h2', 'p', 'p', 'ul', 'p']);
+  assert.equal(root.children[3].attributes.get('aria-label'), 'Genome nodes');
+  assert.equal(root.children[3].children.length, 2);
+  assert.equal(root.children[4].textContent, 'This genome revision has no links.');
 });
 
 test('Genome page is inert when its root is absent', async (t) => {

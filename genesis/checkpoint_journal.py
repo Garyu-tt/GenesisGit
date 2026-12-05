@@ -2,6 +2,7 @@
 import contextlib
 import fcntl
 import hashlib
+from itertools import islice
 import json
 import os
 from pathlib import Path
@@ -93,9 +94,12 @@ class CheckpointJournal:
         if (type(record.get('tick')) is not int or record['tick'] != tick
                 or record.get('identity') != self.identity):
             raise ValueError('identity or tick mismatch')
+        declared_size = record.get('size')
+        if type(declared_size) is not int or not 1 <= declared_size <= self.max_bytes:
+            raise ValueError('invalid manifest size')
         payload = marker.with_suffix('.npz')
         digest, size = self.digest(payload)
-        if digest != record.get('sha256') or size != record.get('size'):
+        if digest != record.get('sha256') or size != declared_size:
             raise ValueError('payload mismatch')
         return {'tick': tick, 'identity': self.identity, 'sha256': digest, 'size': size}
 
@@ -117,23 +121,30 @@ class CheckpointJournal:
         with self.lock():
             return self._verify_marker(marker, tick)
 
-    def inspect_history(self, limit=10):
-        """Check up to limit newest published markers, newest first.
+    def inspect_history(self, limit=10, *, before=None):
+        """Verify the newest published checkpoints and return verified and rejected entries."""
+        verified, rejected, _ = self.inspect_history_page(limit, before=before)
+        return verified, rejected
 
-        Verification failures are returned separately; unpublished payloads
-        are not history, and this does not deserialize runtime state.
-        """
+    def inspect_history_page(self, limit=10, *, before=None):
+        """Verify a bounded page and return the exclusive cursor only if more markers exist."""
         if type(limit) is not int or not 1 <= limit <= 32:
             raise ValueError('invalid history limit')
+        if before is not None:
+            self._marker_for_tick(before)
         verified, rejected = [], []
         with self.lock():
-            for marker in self.entries()[:limit]:
-                tick = int(marker.stem[5:])
+            entries = ((int(marker.stem[5:]), marker) for marker in self.entries())
+            page = ((tick, marker) for tick, marker in entries if before is None or tick < before)
+            last = None
+            for tick, marker in islice(page, limit):
+                last = tick
                 try:
                     verified.append(self._verify_marker(marker, tick))
                 except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
                     rejected.append({'tick': tick, 'reason': type(exc).__name__})
-        return verified, rejected
+            next_before = last if last is not None and next(page, None) is not None else None
+        return verified, rejected, next_before
 
     def fork_tick(self, tick, directory):
         """Copy one verified tick into a newly created independent local journal."""

@@ -78,6 +78,39 @@ CheckpointJournal(Path(sys.argv[1]), sys.argv[2]).commit(12, save)
             self.assertTrue(wanted.stderr.startswith('Checkpoint inspection failed: '))
             self.assertNotIn(self.tmp.name, wanted.stderr)
 
+    def test_history_cli_continuation_includes_rejected_ticks(self):
+        import subprocess
+        import sys
+
+        cli = Path(__file__).with_name('checkpoint_inspect.py')
+        self.j.commit(10, save(10))
+        self.j.commit(20, save(20)).write_bytes(b'damaged')
+        self.j.commit(30, save(30))
+
+        def listing(*args):
+            return subprocess.run(
+                [sys.executable, '-B', str(cli), str(self.j.root), IDENTITY,
+                 'list', '--limit', '1', '--with-cursor', *args],
+                check=False, capture_output=True, text=True, timeout=10,
+            )
+
+        newest = listing()
+        self.assertEqual(newest.returncode, 0, newest.stderr)
+        self.assertEqual(json.loads(newest.stdout)['next_before'], 30)
+        damaged = listing('--before', '30')
+        self.assertEqual(damaged.returncode, 1)
+        damage = json.loads(damaged.stdout)
+        self.assertEqual(damage, {'verified': [], 'rejected': [{'tick': 20, 'reason': 'ValueError'}],
+                                  'next_before': 20})
+        oldest = listing('--before', '20')
+        self.assertEqual(oldest.returncode, 0, oldest.stderr)
+        self.assertEqual(json.loads(oldest.stdout),
+                         {'verified': [self.j.inspect_tick(10)], 'rejected': [], 'next_before': None})
+        empty = listing('--before', '10')
+        self.assertEqual(empty.returncode, 0, empty.stderr)
+        self.assertEqual(json.loads(empty.stdout),
+                         {'verified': [], 'rejected': [], 'next_before': None})
+
     def test_fork_tick_copies_exact_history_into_a_new_journal(self):
         root = Path(self.tmp.name)
         self.j = CheckpointJournal(root / 'source', IDENTITY)
@@ -108,6 +141,33 @@ CheckpointJournal(Path(sys.argv[1]), sys.argv[2]).commit(12, save)
         with self.assertRaises(FileNotFoundError):
             self.j.fork_tick(20, destination)
         self.assertFalse(destination.exists())
+
+    def test_fork_cli_refuses_to_replace_an_existing_journal(self):
+        import subprocess
+        import sys
+
+        cli = Path(__file__).with_name('checkpoint_fork.py')
+        root = Path(self.tmp.name)
+        source = CheckpointJournal(root / 'source', IDENTITY)
+        target = CheckpointJournal(root / 'target', IDENTITY)
+        source.commit(10, save(10))
+        target.commit(20, save(20))
+        target.commit(30, save(30))
+        source_before = source.inspect_history()
+        target_before = target.inspect_history()
+        published = {p.name: p.read_bytes() for p in target.root.iterdir() if p.is_file()}
+
+        result = subprocess.run(
+            [sys.executable, '-B', str(cli), str(source.root), IDENTITY, '10',
+             str(target.root)], check=False, capture_output=True, text=True, timeout=10)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, '')
+        self.assertEqual(result.stderr.strip(), 'Checkpoint fork failed: FileExistsError')
+        self.assertEqual(source.inspect_history(), source_before)
+        self.assertEqual(target.inspect_history(), target_before)
+        self.assertEqual({p.name: p.read_bytes() for p in target.root.iterdir() if p.is_file()},
+                         published)
 
     def test_fork_cli_copies_only_the_requested_tick(self):
         import subprocess
@@ -255,6 +315,59 @@ CheckpointJournal(root, identity).commit(20, save, retry_unpublished=sys.argv[3]
         self.assertEqual(sha256(snapshot.read_bytes()).hexdigest(), digest)
         self.assertEqual(sha256(fork.read_bytes()).hexdigest(), digest)
 
+    def test_p0_operator_cycle_forks_changes_and_restores_exact_snapshot(self):
+        import subprocess
+        import sys
+
+        directory = Path(__file__).resolve().parent
+        root = Path(self.tmp.name)
+        source, clone = root / 'source', root / 'clone'
+        journal = CheckpointJournal(source, IDENTITY)
+        first = journal.commit(10, save(10))
+
+        def cli(script, path, *args, expected_status=0):
+            completed = subprocess.run(
+                [sys.executable, '-B', str(directory / script), str(path), IDENTITY, *args],
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(completed.returncode, expected_status, completed.stderr)
+            return json.loads(completed.stdout)
+
+        original = cli('checkpoint_inspect.py', source, 'show', '10')['checkpoint']
+        self.assertEqual(original['sha256'], sha256(first.read_bytes()).hexdigest())
+        forked = cli('checkpoint_fork.py', source, '10', str(clone))
+        self.assertEqual(forked, {'checkpoint': original})
+        copied = cli('checkpoint_inspect.py', source, 'compare', '10', str(clone),
+                     '--require-same')
+        self.assertEqual(copied, {'left': original, 'right': original, 'same_payload': True})
+
+        # Both branches may independently publish the same next tick with different bytes.
+        def publish_value(path, value):
+            content = json.dumps(dict(tick=20, identity=IDENTITY, value=value))
+            CheckpointJournal(path, IDENTITY).commit(
+                20, lambda payload: payload.write_text(content, encoding='utf-8')
+            )
+
+        publish_value(clone, 'clone-only')
+        self.assertEqual(cli('checkpoint_inspect.py', source, 'list'),
+                         {'verified': [original], 'rejected': []})
+        publish_value(source, 'source-only')
+        clone_head = cli('checkpoint_inspect.py', clone, 'show', '20')['checkpoint']
+        source_head = cli('checkpoint_inspect.py', source, 'show', '20')['checkpoint']
+        self.assertNotEqual(clone_head['sha256'], source_head['sha256'])
+        diverged = cli('checkpoint_inspect.py', source, 'compare', '20', str(clone),
+                       '--require-same', expected_status=3)
+        self.assertEqual(diverged, {'left': source_head, 'right': clone_head, 'same_payload': False})
+        self.assertEqual(cli('checkpoint_inspect.py', source, 'compare', '10', str(clone),
+                             '--require-same'), copied)
+        for path, latest in ((source, source_head), (clone, clone_head)):
+            self.assertEqual(cli('checkpoint_inspect.py', path, 'list'),
+                             {'verified': [latest, original], 'rejected': []})
+            reopened = CheckpointJournal(path, IDENTITY)
+            self.assertEqual(reopened.recover_tick(10, restore).tick, 10)
+            self.assertEqual(reopened.inspect_tick(10), original)
+
+
     def test_exact_tick_is_historical_and_never_falls_back(self):
         first = self.j.commit(10, save(10))
         self.j.commit(20, save(20))
@@ -304,6 +417,94 @@ CheckpointJournal(root, identity).commit(20, save, retry_unpublished=sys.argv[3]
         for limit in (True, 0, 33, '2'):
             with self.subTest(limit=limit), self.assertRaisesRegex(ValueError, 'history limit'):
                 self.j.inspect_history(limit)
+
+    def test_compare_cli_reports_identical_and_divergent_verified_snapshots(self):
+        import subprocess
+        import sys
+
+        root = Path(self.tmp.name)
+        source = CheckpointJournal(root / 'source', IDENTITY)
+        source.commit(10, save(10))
+        clone = source.fork_tick(10, root / 'clone')
+        source.commit(20, lambda path: path.write_bytes(b'source branch'))
+        changed = clone.commit(20, lambda path: path.write_bytes(b'cloned branch'))
+        script = Path(__file__).with_name('checkpoint_inspect.py')
+
+        def compare(tick, *flags):
+            return subprocess.run(
+                [sys.executable, '-B', str(script), str(source.root), IDENTITY,
+                 'compare', str(tick), str(clone.root), *flags],
+                capture_output=True, text=True, timeout=10,
+            )
+
+        for tick, expected in ((10, True), (20, False)):
+            result = compare(tick)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), {
+                'left': source.inspect_tick(tick), 'right': clone.inspect_tick(tick),
+                'same_payload': expected,
+            })
+        for tick, expected_status in ((10, 0), (20, 3)):
+            guarded = compare(tick, '--require-same')
+            self.assertEqual(guarded.returncode, expected_status, guarded.stderr)
+            self.assertEqual(guarded.stdout, compare(tick).stdout)
+        changed.write_bytes(b'corrupt')
+        guarded = compare(20, '--require-same')
+        self.assertEqual(guarded.returncode, 1)
+        self.assertEqual(guarded.stdout, '')
+        for tick in (20, 30):
+            result = compare(tick)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, '')
+
+
+    def test_manifest_size_must_be_an_integer_even_when_numerically_equal(self):
+        self.j.commit(10, save(10))
+        latest = self.j.commit(20, lambda path: path.write_bytes(b'x'))
+        marker = latest.with_suffix('.json')
+        self.assertEqual(self.j.inspect_tick(20)['size'], 1)
+        record = json.loads(marker.read_text())
+        for wrong_size in (True, 1.0, '1', 0, -1, self.j.max_bytes + 1):
+            with self.subTest(size=wrong_size, kind=type(wrong_size).__name__):
+                marker.write_text(json.dumps({**record, 'size': wrong_size}))
+                with self.assertRaisesRegex(ValueError, 'invalid manifest size'):
+                    self.j.recover_tick(20, lambda _: self.fail('bad size reached runtime load'))
+                verified, rejected = self.j.inspect_history()
+                self.assertEqual([entry['tick'] for entry in verified], [10])
+                self.assertEqual(rejected, [{'tick': 20, 'reason': 'ValueError'}])
+                runtime, rejected_restore = self.j.recover(restore)
+                self.assertEqual(runtime.tick, 10)
+                self.assertEqual(rejected_restore, [(marker.name, 'ValueError')])
+
+    def test_history_cli_pages_below_an_exclusive_tick_without_hiding_damage(self):
+        import subprocess
+        import sys
+
+        for tick in (10, 20, 40, 50, 60):
+            self.j.commit(tick, save(tick))
+        (Path(self.tmp.name) / 'tick-0000000000000050.npz').write_bytes(b'damaged')
+        script = Path(__file__).with_name('checkpoint_inspect.py')
+
+        def page(before):
+            return subprocess.run(
+                [sys.executable, '-B', str(script), self.tmp.name, IDENTITY,
+                 'list', '--limit', '2', '--before', str(before)],
+                capture_output=True, text=True, timeout=10,
+            )
+
+        middle = page(60)
+        self.assertEqual(middle.returncode, 1)
+        middle_body = json.loads(middle.stdout)
+        self.assertEqual([record['tick'] for record in middle_body['verified']], [40])
+        self.assertEqual(middle_body['rejected'], [{'tick': 50, 'reason': 'ValueError'}])
+        oldest = page(40)
+        self.assertEqual(oldest.returncode, 0, oldest.stderr)
+        self.assertEqual([item['tick'] for item in json.loads(oldest.stdout)['verified']], [20, 10])
+        self.assertEqual(json.loads(page(10).stdout), {'verified': [], 'rejected': []})
+        for bad in (-1, 10**16, True):
+            with self.assertRaises(ValueError):
+                self.j.inspect_history(before=bad)
+
 
     def test_corrupt_fallback(self):
         self.j.commit(10, save(10)); p = self.j.commit(20, save(20))

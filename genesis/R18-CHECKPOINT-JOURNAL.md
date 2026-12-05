@@ -12,6 +12,30 @@ For explicit historical restore, use recover_tick(tick, restore). It checks the 
 
 Run `python3 genesis/checkpoint_inspect.py <directory> <expected-identity> list --limit 10` to list verified metadata and rejected ticks; use `show <tick>` in place of `list --limit 10` to verify one exact tick. The directory must already exist and be trusted. The command uses the journal lock (it may create an empty lock file) and reads payload bytes for checksums; it does not run or deserialize them. Exit 1 means verification failed or the list contains rejected ticks, whose metadata is returned alongside verified entries; exit 2 means invalid CLI syntax. This is not a hosted API or a recovery command.
 
+To inspect the next older page, add `--before <tick>` to `list`. Use the smallest tick from both `verified` and `rejected` on the previous page. The cursor is exclusive and the same limit applies to published markers, including damaged entries. An empty page means no older published marker was found.
+
+For a resumable listing, add `--with-cursor` to `list`. When `next_before`
+is a number, use it as the next `--before` and keep `--with-cursor`. When it
+is `null`, stop. Keep and report any rejected entries, even when a page has no
+verified checkpoints. A page can still return exit 1 and a valid continuation;
+a failure without a JSON page supplies no continuation. Each page locks the
+journal separately, so this is not a snapshot of the whole history.
+
+```sh
+python3 genesis/checkpoint_inspect.py <directory> <expected-identity> list --limit 10 --with-cursor
+# For example, if the first response has next_before: 120:
+python3 genesis/checkpoint_inspect.py <directory> <expected-identity> list --limit 10 --with-cursor --before 120
+```
+
+### Compare two offline checkpoints
+
+Run `python3 genesis/checkpoint_inspect.py <source> <identity> compare <tick> <comparison-directory>` to verify exactly the same published tick in two private journals. Exit 0 means both snapshots verified; the JSON `same_payload` field distinguishes identical bytes from distinct branch state. Exit 1 means at least one snapshot did not verify; there is no comparison or fallback. The command reads metadata and hashes, not runtime state, and does not hold both journal locks at once.
+
+Add `--require-same` when the comparison is a copy-verification gate. Exit 0
+then requires identical verified payloads. Two verified but different
+snapshots still emit comparison JSON, with exit 3; failed verification still
+exits 1 with no comparison JSON.
+
 ### Fork a verified checkpoint locally
 
 For an explicitly chosen tick, `origin.fork_tick(tick, new_directory)` copies only that checkpoint and returns an independent journal with the same runtime identity and size cap. It verifies the source first and checks the copied bytes again before publication. The destination must be outside the source journal and must not already exist; its parent must exist and, like the source, be trusted and private. A failure after creating the destination can leave an empty uncommitted journal directory; do not reuse it for a retry. Forking does not load the runtime, provision infrastructure, copy credentials, or implicitly fork other history.

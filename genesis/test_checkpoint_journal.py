@@ -255,6 +255,51 @@ CheckpointJournal(root, identity).commit(20, save, retry_unpublished=sys.argv[3]
         self.assertEqual(sha256(snapshot.read_bytes()).hexdigest(), digest)
         self.assertEqual(sha256(fork.read_bytes()).hexdigest(), digest)
 
+    def test_p0_operator_cycle_forks_changes_and_restores_exact_snapshot(self):
+        import subprocess
+        import sys
+
+        directory = Path(__file__).resolve().parent
+        root = Path(self.tmp.name)
+        source, clone = root / 'source', root / 'clone'
+        journal = CheckpointJournal(source, IDENTITY)
+        first = journal.commit(10, save(10))
+
+        def cli(script, path, *args):
+            completed = subprocess.run(
+                [sys.executable, '-B', str(directory / script), str(path), IDENTITY, *args],
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            return json.loads(completed.stdout)
+
+        original = cli('checkpoint_inspect.py', source, 'show', '10')['checkpoint']
+        self.assertEqual(original['sha256'], sha256(first.read_bytes()).hexdigest())
+        forked = cli('checkpoint_fork.py', source, '10', str(clone))
+        self.assertEqual(forked, {'checkpoint': original})
+
+        # Both branches may independently publish the same next tick with different bytes.
+        def publish_value(path, value):
+            content = json.dumps(dict(tick=20, identity=IDENTITY, value=value))
+            CheckpointJournal(path, IDENTITY).commit(
+                20, lambda payload: payload.write_text(content, encoding='utf-8')
+            )
+
+        publish_value(clone, 'clone-only')
+        self.assertEqual(cli('checkpoint_inspect.py', source, 'list'),
+                         {'verified': [original], 'rejected': []})
+        publish_value(source, 'source-only')
+        clone_head = cli('checkpoint_inspect.py', clone, 'show', '20')['checkpoint']
+        source_head = cli('checkpoint_inspect.py', source, 'show', '20')['checkpoint']
+        self.assertNotEqual(clone_head['sha256'], source_head['sha256'])
+        for path, latest in ((source, source_head), (clone, clone_head)):
+            self.assertEqual(cli('checkpoint_inspect.py', path, 'list'),
+                             {'verified': [latest, original], 'rejected': []})
+            reopened = CheckpointJournal(path, IDENTITY)
+            self.assertEqual(reopened.recover_tick(10, restore).tick, 10)
+            self.assertEqual(reopened.inspect_tick(10), original)
+
+
     def test_exact_tick_is_historical_and_never_falls_back(self):
         first = self.j.commit(10, save(10))
         self.j.commit(20, save(20))

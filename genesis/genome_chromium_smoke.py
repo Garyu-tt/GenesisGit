@@ -33,12 +33,47 @@ def rehearse(browser, scratch):
         copyfile(REPO / rel, target)
     graph = json.loads((REPO / FIXTURE).read_text(encoding='utf-8'))
     invalid = {**graph, 'edges': [{**graph['edges'][0], 'toPort': 'not-a-port'}]}
+    # Keep the original valid wire, and add independent, uniquely named nodes.
+    limit_nodes = graph['nodes'] + [
+        {**graph['nodes'][0], 'id': f'limit-{i}'} for i in range(2, 201)
+    ]
+    mixed_nodes = [
+        {**node, 'ports': [*node['ports'], {**node['ports'][0],
+         'id': 'relationship', 'semantics': 'dependency'}]} for node in graph['nodes']
+    ]
+    wire = graph['edges'][0]
+    mixed_edges = [
+        {**wire, 'id': f'wire-{i}'} for i in range(500)
+    ] + [
+        {**wire, 'id': f'overlay-{i}', 'fromPort': 'relationship',
+         'toPort': 'relationship', 'semantics': 'dependency'} for i in range(501)
+    ]
+    nodes_label = 'aria-label="Genome nodes"'
+    wires_label = 'aria-label="Genome wires"'
+    semantic_label = 'aria-label="Genome semantic links"'
+    labels = (nodes_label, wires_label)
     cases = [
-        ('first', graph, ('Genome graph (read-only)', 'revision 1', 'input.out', 'memory.in')),
+        ('first', graph, ('Genome graph (read-only)', 'revision 1', 'input.out', 'memory.in', *labels)),
         ('second', {**graph, 'revision': 2},
-         ('Genome graph (read-only)', 'revision 2', 'input.out', 'memory.in')),
+         ('Genome graph (read-only)', 'revision 2', 'input.out', 'memory.in', *labels)),
+        ('at-node-limit', {**graph, 'nodes': limit_nodes[:200]},
+         ('200 nodes', '<li>limit-199', *labels)),
+        ('over-node-limit', {**graph, 'nodes': limit_nodes},
+         ('201 nodes', 'Preview limit reached. Use a smaller region graph.')),
+        ('at-link-limit', {**graph, 'nodes': mixed_nodes, 'edges': mixed_edges[:1000]},
+         ('500 wires', '500 semantic links', '<li>input.relationship', *labels, semantic_label)),
+        ('over-link-limit', {**graph, 'nodes': mixed_nodes, 'edges': mixed_edges},
+         ('500 wires', '501 semantic links', 'Preview limit reached. Use a smaller region graph.')),
+        ('semantic-only', {**graph, 'nodes': mixed_nodes, 'edges': mixed_edges[500:501]},
+         ('0 wires', '1 semantic links', 'input.relationship', nodes_label, semantic_label)),
+        ('node-only', {**graph, 'edges': []},
+         ('This genome revision has no links.', '<li>input', '<li>memory', labels[0])),
+        ('empty', {**graph, 'nodes': [], 'edges': []},
+         ('Genome graph (read-only)', 'revision 1', 'This genome revision has no nodes or links.')),
         ('invalid', invalid, ('Genome projection rejected.',)),
     ]
+    expected_items = {'at-node-limit': 201, 'at-link-limit': 1002, 'node-only': 2, 'semantic-only': 3}
+    summaries_only = {'over-node-limit', 'over-link-limit', 'empty'}
     for name, value, _ in cases:
         (public / f'{name}.html').write_text(
             HTML.format(sha='a'*40, graph=escape(json.dumps(value), quote=True), entry=ENTRY),
@@ -58,7 +93,13 @@ def rehearse(browser, scratch):
                     capture_output=True, encoding='utf-8', errors='replace', timeout=30, check=True)
                 if (not all(value in result.stdout for value in required)
                         or '<p>Loading</p>' in result.stdout
-                        or (name == 'invalid' and '<h2>' in result.stdout)):
+                        or (name == 'invalid' and '<h2>' in result.stdout)
+                        or (name in expected_items and result.stdout.count('<li>') != expected_items[name])
+                        or (name in ('node-only', 'semantic-only') and wires_label in result.stdout)
+                        or (name in ('first', 'second', 'at-node-limit', 'node-only')
+                            and semantic_label in result.stdout)
+                        or (name in summaries_only and ('<li>' in result.stdout
+                            or any(label in result.stdout for label in (*labels, semantic_label))))):
                     raise ValueError(f'{name}: unexpected browser DOM')
                 print(f'PASS {name}: Genome DOM rendered by Chromium')
         finally:

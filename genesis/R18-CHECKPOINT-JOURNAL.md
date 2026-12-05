@@ -4,7 +4,7 @@ A trusted private local directory stores immutable tick-addressed payloads. SHA-
 
 R17 integration: construct CheckpointJournal(directory, brain.identity); call commit(brain.tick, brain.save_full); restore callback must construct Plastic(), call load_full(path), and return the instance. Retain the rejected marker list and use a new journal directory when resuming from an older checkpoint after corruption; never overwrite existing history or silently skip tick numbers. No automatic pruning or network replication is provided.
 
-Nine local Python unittest cases passed using small synthetic JSON payloads; the .npz extension denotes the expected runtime payload convention, not a test of NumPy deserialization. Real R17 integration, long-duration paced stability, physical power loss and backup replication are not verified by these tests. Windows was not modified. No service is enabled by this change.
+The Linux journal suite uses synthetic payloads; the .npz extension denotes the expected runtime payload convention, not a test of NumPy deserialization. Real R17 integration, long-duration paced stability, physical power loss and backup replication are not verified by these tests. Windows was not modified. No service is enabled by this change.
 
 For explicit historical restore, use recover_tick(tick, restore). It checks the same manifest and payload as recovery, but never substitutes a different tick if the requested snapshot is missing or corrupt.
 
@@ -19,3 +19,30 @@ For an explicitly chosen tick, `origin.fork_tick(tick, new_directory)` copies on
 Run `python3 genesis/checkpoint_fork.py <source> <expected-identity> <tick> <new-directory>` to copy one verified tick without launching the runtime. Success prints JSON metadata from the new journal. Exit 1 means the fork or its verification failed; exit 2 means invalid CLI syntax. The command never overwrites a directory and never substitutes a different tick.
 
 When an interruption leaves a payload without its publish marker, a trusted local writer can retry that exact newer tick with `commit(tick, save, retry_unpublished=True)`. This is opt-in. The old orphan is not replaced until the newly staged payload passes validation and is flushed. A published tick is never overwritten, and an unsuccessful save does not publish a new marker.
+
+### After a writer exits before publication
+
+1. Stop automatic runtime restart and establish that the journal has no
+   active writer before making a recovery decision. A busy journal lock
+   is not evidence of a corrupt checkpoint; do not bypass it.
+2. Run `checkpoint_inspect.py ... list` and record the last verified tick.
+   An orphan payload and private staging directories have no publish
+   marker and will not appear in the list. Do not promote them by hand.
+3. If the exact desired marker is published but fails verification,
+   preserve it and fork a verified older tick into a new private
+   directory. Do not use the retry flag to alter published history.
+   Only a trusted writer that can regenerate the same newer tick may
+   use `retry_unpublished=True` for an interrupted publication.
+4. Re-inspect the exact tick after the retry. If recovery has fallen back
+   to an older checkpoint, resume in a new journal rather than
+   overwriting history in the old directory.
+
+Reproduce the process-exit check from the repository root on Linux:
+
+```sh
+cd genesis
+python3 -B -m unittest -v test_checkpoint_journal.Tests.test_new_process_retries_checkpoint_after_writer_exits_before_marker
+```
+
+This uses disposable synthetic data. It is not a physical power-loss test
+and does not boot the runtime or validate Rails, backup storage, or deployment.

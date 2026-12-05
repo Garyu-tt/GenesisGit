@@ -48,6 +48,24 @@ class Tests(unittest.TestCase):
         self.assertEqual(sha256(snapshot.read_bytes()).hexdigest(), digest)
         self.assertEqual(sha256(fork.read_bytes()).hexdigest(), digest)
 
+    def test_exact_tick_is_historical_and_never_falls_back(self):
+        first = self.j.commit(10, save(10))
+        self.j.commit(20, save(20))
+        self.assertEqual(self.j.recover_tick(10, restore).tick, 10)
+        self.assertEqual(self.j.recover(restore)[0].tick, 20)
+        save(30)(Path(self.tmp.name) / 'tick-0000000000000030.npz')
+        with self.assertRaises(FileNotFoundError):
+            self.j.recover_tick(30, restore)
+        first.write_bytes(b'corrupt')
+        with self.assertRaisesRegex(ValueError, 'payload mismatch'):
+            self.j.recover_tick(10, lambda path: self.fail('corrupt payload reached restore'))
+        self.assertEqual(self.j.recover(restore)[0].tick, 20)
+
+    def test_exact_tick_rejects_invalid_tick_before_restore(self):
+        for tick in (True, -1, 10**16, '10'):
+            with self.subTest(tick=tick), self.assertRaisesRegex(ValueError, 'invalid tick'):
+                self.j.recover_tick(tick, restore)
+
     def test_corrupt_fallback(self):
         self.j.commit(10, save(10)); p = self.j.commit(20, save(20))
         p.write_bytes(b'corrupt')

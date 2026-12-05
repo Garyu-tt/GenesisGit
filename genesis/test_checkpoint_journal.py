@@ -401,6 +401,36 @@ CheckpointJournal(root, identity).commit(20, save, retry_unpublished=sys.argv[3]
                 self.assertEqual(runtime.tick, 10)
                 self.assertEqual(rejected_restore, [(marker.name, 'ValueError')])
 
+    def test_history_cli_pages_below_an_exclusive_tick_without_hiding_damage(self):
+        import subprocess
+        import sys
+
+        for tick in (10, 20, 40, 50, 60):
+            self.j.commit(tick, save(tick))
+        (Path(self.tmp.name) / 'tick-0000000000000050.npz').write_bytes(b'damaged')
+        script = Path(__file__).with_name('checkpoint_inspect.py')
+
+        def page(before):
+            return subprocess.run(
+                [sys.executable, '-B', str(script), self.tmp.name, IDENTITY,
+                 'list', '--limit', '2', '--before', str(before)],
+                capture_output=True, text=True, timeout=10,
+            )
+
+        middle = page(60)
+        self.assertEqual(middle.returncode, 1)
+        middle_body = json.loads(middle.stdout)
+        self.assertEqual([record['tick'] for record in middle_body['verified']], [40])
+        self.assertEqual(middle_body['rejected'], [{'tick': 50, 'reason': 'ValueError'}])
+        oldest = page(40)
+        self.assertEqual(oldest.returncode, 0, oldest.stderr)
+        self.assertEqual([item['tick'] for item in json.loads(oldest.stdout)['verified']], [20, 10])
+        self.assertEqual(json.loads(page(10).stdout), {'verified': [], 'rejected': []})
+        for bad in (-1, 10**16, True):
+            with self.assertRaises(ValueError):
+                self.j.inspect_history(before=bad)
+
+
     def test_corrupt_fallback(self):
         self.j.commit(10, save(10)); p = self.j.commit(20, save(20))
         p.write_bytes(b'corrupt')

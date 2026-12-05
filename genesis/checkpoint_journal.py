@@ -2,6 +2,7 @@
 import contextlib
 import fcntl
 import hashlib
+from itertools import islice
 import json
 import os
 from pathlib import Path
@@ -120,18 +121,21 @@ class CheckpointJournal:
         with self.lock():
             return self._verify_marker(marker, tick)
 
-    def inspect_history(self, limit=10):
+    def inspect_history(self, limit=10, *, before=None):
         """Check up to limit newest published markers, newest first.
 
-        Verification failures are returned separately; unpublished payloads
+        Use before as an exclusive tick cursor. Failures are returned separately; unpublished payloads
         are not history, and this does not deserialize runtime state.
         """
         if type(limit) is not int or not 1 <= limit <= 32:
             raise ValueError('invalid history limit')
+        if before is not None:
+            self._marker_for_tick(before)
         verified, rejected = [], []
         with self.lock():
-            for marker in self.entries()[:limit]:
-                tick = int(marker.stem[5:])
+            entries = ((int(marker.stem[5:]), marker) for marker in self.entries())
+            page = ((tick, marker) for tick, marker in entries if before is None or tick < before)
+            for tick, marker in islice(page, limit):
                 try:
                     verified.append(self._verify_marker(marker, tick))
                 except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:

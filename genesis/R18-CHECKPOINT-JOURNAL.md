@@ -12,6 +12,8 @@ For explicit historical restore, use recover_tick(tick, restore). It checks the 
 
 Run `python3 genesis/checkpoint_inspect.py <directory> <expected-identity> list --limit 10` to list verified metadata and rejected ticks; use `show <tick>` in place of `list --limit 10` to verify one exact tick. The directory must already exist and be trusted. The command uses the journal lock (it may create an empty lock file) and reads payload bytes for checksums; it does not run or deserialize them. Exit 1 means verification failed or the list contains rejected ticks, whose metadata is returned alongside verified entries; exit 2 means invalid CLI syntax. This is not a hosted API or a recovery command.
 
+To inspect the next older page, add `--before <tick>` to `list`. Use the smallest tick from both `verified` and `rejected` on the previous page. The cursor is exclusive and the same limit applies to published markers, including damaged entries. An empty page means no older published marker was found.
+
 ### Compare two offline checkpoints
 
 Run `python3 genesis/checkpoint_inspect.py <source> <identity> compare <tick> <comparison-directory>` to verify exactly the same published tick in two private journals. Exit 0 means both snapshots verified; the JSON `same_payload` field distinguishes identical bytes from distinct branch state. Exit 1 means at least one snapshot did not verify; there is no comparison or fallback. The command reads metadata and hashes, not runtime state, and does not hold both journal locks at once.

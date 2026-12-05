@@ -7,3 +7,7 @@ R17 integration: construct CheckpointJournal(directory, brain.identity); call co
 Nine local Python unittest cases passed using small synthetic JSON payloads; the .npz extension denotes the expected runtime payload convention, not a test of NumPy deserialization. Real R17 integration, long-duration paced stability, physical power loss and backup replication are not verified by these tests. Windows was not modified. No service is enabled by this change.
 
 For explicit historical restore, use recover_tick(tick, restore). It checks the same manifest and payload as recovery, but never substitutes a different tick if the requested snapshot is missing or corrupt.
+
+### Inspect offline from the shell
+
+Run `python3 genesis/checkpoint_inspect.py <directory> <expected-identity> list --limit 10` to list verified metadata and rejected ticks; use `show <tick>` in place of `list --limit 10` to verify one exact tick. The directory must already exist and be trusted. The command uses the journal lock (it may create an empty lock file) and reads payload bytes for checksums; it does not run or deserialize them. Exit 1 means verification failed or the list contains rejected ticks, whose metadata is returned alongside verified entries; exit 2 means invalid CLI syntax. This is not a hosted API or a recovery command.

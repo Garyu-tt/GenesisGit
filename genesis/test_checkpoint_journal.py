@@ -66,6 +66,22 @@ class Tests(unittest.TestCase):
             with self.subTest(tick=tick), self.assertRaisesRegex(ValueError, 'invalid tick'):
                 self.j.recover_tick(tick, restore)
 
+    def test_inspect_checks_actual_bytes_without_deserializing_runtime(self):
+        payload = self.j.commit(10, lambda path: path.write_bytes(b'opaque bytes'))
+        image = payload.read_bytes()
+        expected = dict(tick=10, identity=IDENTITY, sha256=sha256(image).hexdigest(),
+                        size=len(image))
+        metadata = self.j.inspect_tick(10)
+        self.assertEqual(metadata, expected)
+        metadata['tick'] = 11
+        self.assertEqual(self.j.inspect_tick(10), expected)
+        self.assertEqual(payload.read_bytes(), image)
+        with self.assertRaises(FileNotFoundError):
+            self.j.inspect_tick(11)
+        payload.write_bytes(b'other bytes!')
+        with self.assertRaisesRegex(ValueError, 'payload mismatch'):
+            self.j.inspect_tick(10)
+
     def test_corrupt_fallback(self):
         self.j.commit(10, save(10)); p = self.j.commit(20, save(20))
         p.write_bytes(b'corrupt')

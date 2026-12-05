@@ -79,7 +79,7 @@ class CheckpointJournal:
                 self.sync_dir()
         return target
 
-    def _restore_marker(self, marker, tick, restore):
+    def _verify_marker(self, marker, tick):
         if marker.stat().st_size > 4096:
             raise ValueError('manifest too large')
         record = json.loads(marker.read_text())
@@ -90,16 +90,29 @@ class CheckpointJournal:
         digest, size = self.digest(payload)
         if digest != record.get('sha256') or size != record.get('size'):
             raise ValueError('payload mismatch')
-        runtime = restore(payload)
+        return {'tick': tick, 'identity': self.identity, 'sha256': digest, 'size': size}
+
+    def _restore_marker(self, marker, tick, restore):
+        self._verify_marker(marker, tick)
+        runtime = restore(marker.with_suffix('.npz'))
         if runtime.tick != tick or runtime.identity != self.identity:
             raise ValueError('runtime mismatch')
         return runtime
 
-    def recover_tick(self, tick, restore):
-        """Restore one verified published tick, with no fallback."""
+    def _marker_for_tick(self, tick):
         if type(tick) is not int or not 0 <= tick < 10**16:
             raise ValueError('invalid tick')
-        marker = self.root / f'tick-{tick:016d}.json'
+        return self.root / f'tick-{tick:016d}.json'
+
+    def inspect_tick(self, tick):
+        """Return verified metadata, without loading the payload as a runtime."""
+        marker = self._marker_for_tick(tick)
+        with self.lock():
+            return self._verify_marker(marker, tick)
+
+    def recover_tick(self, tick, restore):
+        """Restore one verified published tick, with no fallback."""
+        marker = self._marker_for_tick(tick)
         with self.lock():
             return self._restore_marker(marker, tick, restore)
 

@@ -8,6 +8,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 GENESIS = ROOT / "genesis"
+OFFLINE_GATES = ("browser_rehearsal", "synthetic_checkpoint")
+EXTERNAL_GATES = ("gitlab_restart", "real_runtime_checkpoint")
 LIFECYCLE = (
     "test_checkpoint_journal.Tests."
     "test_p0_operator_cycle_forks_changes_and_restores_exact_snapshot"
@@ -53,10 +55,7 @@ def main():
         sha = clean_sha()
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
-    results = dict.fromkeys(
-        ("browser_rehearsal", "synthetic_checkpoint", "gitlab_restart", "real_runtime_checkpoint"),
-        "not_run",
-    )
+    results = dict.fromkeys((*OFFLINE_GATES, *EXTERNAL_GATES), "not_run")
     if args.chromium:
         ok = run("genesis/genome_chromium_smoke.py", str(args.chromium.resolve()))
         results["browser_rehearsal"] = "pass" if ok else "fail"

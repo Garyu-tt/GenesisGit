@@ -17,3 +17,15 @@ must say `pass`: a missing lifecycle test or failed rehearsal does not count.
 Unselected gates show `not_run`. The launcher never connects to GitLab or a
 brain runtime and always leaves their two gates at `not_run`; see
 [P0 web acceptance](P0-WEB-ACCEPTANCE.md) for the separate operator checks.
+
+To combine saved receipts from different platforms, use:
+
+```sh
+python3 -B genesis/p0_join_receipts.py browser.json journal.json
+```
+
+Save the receipt files outside the candidate checkout. The join checks the full
+candidate SHA and refuses conflicting or malformed inputs without producing a
+receipt. It exits successfully only if both offline gates passed. Exit 1 means
+one failed or was not run; exit 2 means input was rejected. This checks receipt
+consistency, not authenticity, and cannot make either external gate pass.

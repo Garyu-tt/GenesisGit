@@ -325,18 +325,21 @@ CheckpointJournal(root, identity).commit(20, save, retry_unpublished=sys.argv[3]
         journal = CheckpointJournal(source, IDENTITY)
         first = journal.commit(10, save(10))
 
-        def cli(script, path, *args):
+        def cli(script, path, *args, expected_status=0):
             completed = subprocess.run(
                 [sys.executable, '-B', str(directory / script), str(path), IDENTITY, *args],
                 capture_output=True, text=True, timeout=10,
             )
-            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.returncode, expected_status, completed.stderr)
             return json.loads(completed.stdout)
 
         original = cli('checkpoint_inspect.py', source, 'show', '10')['checkpoint']
         self.assertEqual(original['sha256'], sha256(first.read_bytes()).hexdigest())
         forked = cli('checkpoint_fork.py', source, '10', str(clone))
         self.assertEqual(forked, {'checkpoint': original})
+        copied = cli('checkpoint_inspect.py', source, 'compare', '10', str(clone),
+                     '--require-same')
+        self.assertEqual(copied, {'left': original, 'right': original, 'same_payload': True})
 
         # Both branches may independently publish the same next tick with different bytes.
         def publish_value(path, value):
@@ -352,6 +355,11 @@ CheckpointJournal(root, identity).commit(20, save, retry_unpublished=sys.argv[3]
         clone_head = cli('checkpoint_inspect.py', clone, 'show', '20')['checkpoint']
         source_head = cli('checkpoint_inspect.py', source, 'show', '20')['checkpoint']
         self.assertNotEqual(clone_head['sha256'], source_head['sha256'])
+        diverged = cli('checkpoint_inspect.py', source, 'compare', '20', str(clone),
+                       '--require-same', expected_status=3)
+        self.assertEqual(diverged, {'left': source_head, 'right': clone_head, 'same_payload': False})
+        self.assertEqual(cli('checkpoint_inspect.py', source, 'compare', '10', str(clone),
+                             '--require-same'), copied)
         for path, latest in ((source, source_head), (clone, clone_head)):
             self.assertEqual(cli('checkpoint_inspect.py', path, 'list'),
                              {'verified': [latest, original], 'rejected': []})

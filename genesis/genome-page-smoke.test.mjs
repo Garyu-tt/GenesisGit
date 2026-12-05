@@ -73,6 +73,15 @@ test('Genome page distinguishes a valid empty revision from a rejection', async 
   assert.equal(root.children[3].textContent, 'This genome revision has no nodes or links.');
 });
 
+test('Genome page keeps nodes but explains the absence of links', async (t) => {
+  const root = panel(JSON.stringify({ ...fixture, edges: [] }));
+  await runEntry(t, root);
+  assert.deepEqual(root.children.map(({ tagName }) => tagName), ['h2', 'p', 'p', 'ul', 'p']);
+  assert.equal(root.children[3].attributes.get('aria-label'), 'Genome nodes');
+  assert.equal(root.children[3].children.length, 2);
+  assert.equal(root.children[4].textContent, 'This genome revision has no links.');
+});
+
 test('Genome page is inert when its root is absent', async (t) => {
   await runEntry(t, null);
 });

@@ -33,6 +33,10 @@ function renderProjection(element) {
   projection.renderNodes.forEach((node) => {
     appendText(nodes, 'li', `${node.id} · ${node.kind} · ${node.typeRef || node.graphRef} · ${node.ports.length} ports`);
   });
+  if (projection.renderEdges.length === 0 && projection.semanticEdges.length === 0) {
+    appendText(element, 'p', 'This genome revision has no links.');
+    return;
+  }
   const edges = appendText(element, 'ul', '');
   edges.setAttribute('aria-label', 'Genome links');
   [...projection.renderEdges, ...projection.semanticEdges].forEach((edge) => {

@@ -43,8 +43,11 @@ def run(*args, cwd=ROOT):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chromium", type=Path, help="installed Chromium executable")
+    parser.add_argument("--git-fixture", action="store_true", help="read two generated Git blobs in Chromium")
     parser.add_argument("--journal", action="store_true", help="run the Linux journal gate")
     args = parser.parse_args()
+    if args.git_fixture and not args.chromium:
+        parser.error("--git-fixture requires --chromium")
     if not (args.chromium or args.journal):
         parser.error("select --chromium, --journal, or both")
     if args.journal and not sys.platform.startswith("linux"):
@@ -56,8 +59,13 @@ def main():
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     results = dict.fromkeys((*OFFLINE_GATES, *EXTERNAL_GATES), "not_run")
+    browser_evidence = {}
     if args.chromium:
-        ok = run("genesis/genome_chromium_smoke.py", str(args.chromium.resolve()))
+        browser_args = ["genesis/genome_chromium_smoke.py", str(args.chromium.resolve())]
+        if args.git_fixture:
+            browser_args.append("--git-fixture")
+        ok = run(*browser_args)
+        browser_evidence["browser_fixture"] = "git" if args.git_fixture else "json"
         results["browser_rehearsal"] = "pass" if ok else "fail"
     if args.journal:
         lifecycle = run("-m", "unittest", "-v", LIFECYCLE, cwd=GENESIS)
@@ -73,6 +81,7 @@ def main():
         "python": sys.version.split()[0],
         "platform": sys.platform,
         "gates": results,
+        **browser_evidence,
     }, sort_keys=True))
     return 1 if "fail" in results.values() else 0
 

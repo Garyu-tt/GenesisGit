@@ -14,6 +14,9 @@ Use Linux or WSL for `--journal`. Windows can run the browser gate alone with
 If collecting the two receipts separately, compare their full candidate SHAs
 before treating them as evidence for the same candidate. The selected gates
 must say `pass`: a missing lifecycle test or failed rehearsal does not count.
+Add `--git-fixture` with `--chromium` to render both generated Git revisions.
+The browser receipt reports `browser_fixture` as `git` or `json`; joined receipts
+keep it per source. Older receipts without this field do not identify a mode.
 Unselected gates show `not_run`. The launcher never connects to GitLab or a
 brain runtime and always leaves their two gates at `not_run`; see
 [P0 web acceptance](P0-WEB-ACCEPTANCE.md) for the separate operator checks.
